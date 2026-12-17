@@ -1,0 +1,31 @@
+<svg fill="#000000" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 724 256" width="724" height="256" role="img" aria-labelledby="t"><title>Lhla9 lockup horizontal</title>
+  <title id="t">Lhla9 — horizontal lockup, colour</title>
+  <!-- symbol at 0.758 scale (ink 46..143 x, 57.9..208 y: base sits on the wordmark baseline);
+       wordmark outlined, ink 204..694, baseline 208. Gap symbol→wordmark = 61 units. -->
+  <g transform="translate(-2.5,38.2) scale(0.758)">
+    <g fill="#000000">
+      <path d="M 88 26 H 96 A 12 12 0 0 1 96 50 H 88 A 12 12 0 0 1 88 26 Z"/>
+      <path d="M 84 44 H 100 A 20 20 0 0 1 120 64 V 122 A 20 20 0 0 1 100 142 H 84 A 20 20 0 0 1 64 122 V 64 A 20 20 0 0 1 84 44 Z"/>
+      <path d="M 110 98 H 176 A 12 12 0 0 1 176 122 H 110 A 12 12 0 0 1 110 98 Z"/>
+      <path d="M 128 164 A 10 10 0 0 1 128 208 A 10 10 0 0 1 128 164 Z"/>
+      <path d="M 91 202 H 165 A 11 11 0 0 1 165 224 H 91 A 11 11 0 0 1 91 202 Z"/>
+    </g>
+    <path fill="#000000" d="M 82 134 H 174 A 18 18 0 0 1 174 170 H 82 A 18 18 0 0 1 82 134 Z"/>
+  </g>
+  <g transform="translate(184,28)">
+    <path fill="#000000" d="
+      M 20 67 A 15 15 0 0 1 50 67 L 50 165 A 15 15 0 0 1 20 165 Z
+      M 35 180 A 15 15 0 0 1 35 150 L 95 150 A 15 15 0 0 1 95 180 Z
+      M 136 67 A 15 15 0 0 1 166 67 L 166 165 A 15 15 0 0 1 136 165 Z
+      M 136 137 A 45 45 0 0 1 226 137 L 196 137 A 15 15 0 0 0 166 137 Z
+      M 196 137 A 15 15 0 0 1 226 137 L 226 165 A 15 15 0 0 1 196 165 Z
+      M 252 67 A 15 15 0 0 1 282 67 L 282 165 A 15 15 0 0 1 252 165 Z
+      M 308 136 A 44 44 0 1 1 396 136 A 44 44 0 1 1 308 136 Z
+      M 338 136 A 14 14 0 1 0 366 136 A 14 14 0 1 0 338 136 Z
+      M 366 136 A 15 15 0 0 1 396 136 L 396 165 A 15 15 0 0 1 366 165 Z
+      M 422 136 A 44 44 0 1 1 510 136 A 44 44 0 1 1 422 136 Z
+      M 452 136 A 14 14 0 1 0 480 136 A 14 14 0 1 0 452 136 Z
+      M 480 136 A 15 15 0 0 1 510 136 L 510 189 A 15 15 0 0 1 480 189 Z
+    "/>
+  </g>
+</svg>

@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 724 256" width="724" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 lockup — concept C (Le Coupe)</title>
+  <!-- symbol at left, 0.72 scale, ink 46..142 x, 53..202 y -->
+  <g transform="translate(0,36) scale(0.72)">
+    <path fill="#000000" d="
+      M 64 88 A 64 64 0 1 1 192 88 A 64 64 0 1 1 64 88 Z
+      M 94 88 A 34 34 0 1 0 162 88 A 34 34 0 1 0 94 88 Z
+      M 154.8 171.2 L 197.2 128.8 L 197.2 188.8 L 154.8 231.2 Z
+    "/>
+  </g>
+  <!-- custom monoline rounded wordmark "Lhla"; stroke weight matches the symbol; to be outlined in production -->
+  <g stroke="#000000" stroke-width="30" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M 219 95 L 219 193 L 279 193"/>
+    <path d="M 335 95 L 335 193"/>
+    <path d="M 335 165 A 30 30 0 0 1 395 165 L 395 193"/>
+    <path d="M 451 95 L 451 193"/>
+    <circle cx="536" cy="164" r="29"/>
+    <path d="M 565 164 L 565 193"/>
+  </g>
+  <!-- numeral 9 = the symbol at type size (scale 0.541, ink top 120, ink left 606) -->
+  <g transform="translate(571.4,107) scale(0.541)">
+    <path fill="#000000" d="
+      M 64 88 A 64 64 0 1 1 192 88 A 64 64 0 1 1 64 88 Z
+      M 94 88 A 34 34 0 1 0 162 88 A 34 34 0 1 0 94 88 Z
+      M 154.8 171.2 L 197.2 128.8 L 197.2 188.8 L 154.8 231.2 Z
+    "/>
+  </g>
+</svg>

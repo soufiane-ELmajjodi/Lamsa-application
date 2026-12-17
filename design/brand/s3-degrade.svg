@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Sketch — Le Dégradé: a comb whose teeth graduate, like a fade</title>
+  <rect x="40" y="84" width="176" height="28" rx="14" fill="#242331"/>
+  <g stroke="#242331" stroke-width="20" stroke-linecap="round" fill="none">
+    <path d="M 56 104 L 56 194"/>
+    <path d="M 90 104 L 90 176"/>
+    <path d="M 124 104 L 124 160"/>
+    <path d="M 158 104 L 158 146"/>
+    <path d="M 192 104 L 192 134"/>
+  </g>
+</svg>

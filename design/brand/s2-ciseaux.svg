@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Sketch — Les Ciseaux: the category symbol redrawn chunky and friendly</title>
+  <g fill="none" stroke="#242331" stroke-width="16">
+    <circle cx="96" cy="196" r="24"/>
+    <circle cx="160" cy="196" r="24"/>
+  </g>
+  <g stroke="#242331" stroke-width="18" stroke-linecap="round" fill="none">
+    <path d="M 96 172 L 176 48"/>
+    <path d="M 160 172 L 80 48"/>
+  </g>
+  <circle cx="128" cy="121" r="9" fill="#8D74D8"/>
+</svg>

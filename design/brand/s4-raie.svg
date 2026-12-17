@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Sketch — La Raie: a disc parted straight down the middle, halves offset</title>
+  <g transform="translate(-6,-6)">
+    <path fill="#242331" d="M 128 64 A 64 64 0 0 0 128 192 Z"/>
+  </g>
+  <g transform="translate(6,6)">
+    <path fill="#8D74D8" d="M 128 64 A 64 64 0 0 1 128 192 Z"/>
+  </g>
+</svg>

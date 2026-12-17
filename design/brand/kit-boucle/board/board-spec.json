@@ -1,0 +1,56 @@
+{
+  "brand": "Lhla9",
+  "tagline": "Votre coiffeur, près de vous",
+  "brief": "Lhla9 is a two-sided hairdressing app: clients book a salon or have a coiffeur come to them, and coiffeurs run their space, set their location and confirm appointments. The logo must feel warm, human and local — the opposite of clinical booking tools and of the scissors-and-comb clichés the category is full of.",
+  "adjectives": [
+    "warm",
+    "human",
+    "approachable",
+    "trustworthy",
+    "local"
+  ],
+  "criteria": "Success: recognisable at 16 px, works in one colour and reversed, and the numeral 9 reads as a 9 everywhere it appears.",
+  "mockups": [
+    "app-icon",
+    "website",
+    "social",
+    "signage",
+    "business-card",
+    "badge"
+  ],
+  "nav": [
+    "Réserver",
+    "Salons",
+    "À domicile"
+  ],
+  "brand_color": "#242331",
+  "tile_color": "#242331",
+  "greyscale": false,
+  "final": true,
+  "round": 1,
+  "designer": "Claude Code — logo-design skill",
+  "concepts": [
+    {
+      "name": "La Boucle",
+      "symbol": "../masters/lhla9-symbol-colour.svg",
+      "lockup": "../masters/lhla9-lockup-horizontal-colour.svg",
+      "stacked": "../masters/lhla9-lockup-stacked-colour.svg",
+      "avatar": "../icons/lhla9-symbol-colour-square.svg",
+      "symbol_on_tile": "../icons/app-icon-colour.svg",
+      "lockup_on_dark": "../masters/lhla9-lockup-horizontal-reversed.svg",
+      "idea": "The 9 whose tail curls into a strand of hair — a loop that is also a boucle.",
+      "rationale": [
+        "The name's own numeral becomes the mark — bilingual by nature, since 9 is how Darija writes ق",
+        "Bowl in ink, curl in lavender: the solid part carries the name, the colour carries the hair",
+        "The hook keeps an open counter, so the tail curls without filling in at small sizes",
+        "Nothing from the category: no scissors, no comb, no map pin",
+        "In the wordmark the 9 stays a plain 9 — a curling tail after \"Lhla\" would read as a g"
+      ]
+    }
+  ],
+  "recommendation": "La Boucle: the curl is the idea, the 9 is the name, and the mark holds from 16 px favicon to app icon to signage.",
+  "next_steps": [
+    "Review the artwork and the app-icon set",
+    "Optional: wire the symbol into the Flutter header and swap the launcher icons"
+  ]
+}

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 concept A — the 9 as a hand mirror</title>
+  <!-- v2: bigger glass counter (r38), spade handle at x149 (neck 22 → grip 44), one silhouette -->
+  <path fill="#000000" d="
+    M 64 96 A 64 64 0 1 1 192 96 A 64 64 0 1 1 64 96 Z
+    M 138 142 L 160 142 L 164 194 L 134 194 Z
+    M 127 202 A 22 22 0 1 1 171 202 A 22 22 0 1 1 127 202 Z
+    M 90 96 A 38 38 0 1 0 166 96 A 38 38 0 1 0 90 96 Z
+  "/>
+</svg>

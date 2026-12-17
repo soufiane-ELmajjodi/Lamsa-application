@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 concept A — the 9 as a location pin</title>
+  <!-- v4: pin head disc (r64) + counter (r30) = the 9's bowl; tail leaves the circle tangentially and points at y232 -->
+  <path fill="#000000" d="
+    M 64 88 A 64 64 0 1 1 192 88 A 64 64 0 1 1 64 88 Z
+    M 70.7 116.4 L 185.3 116.4 L 128 232 Z
+    M 98 88 A 30 30 0 1 0 158 88 A 30 30 0 1 0 98 88 Z
+  "/>
+</svg>

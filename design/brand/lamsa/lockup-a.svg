@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 256" role="img" aria-label="Lamsa lockup A">
+  <g transform="translate(18 18) scale(0.9)">
+    <path d="M96 40 V 164 Q 96 192 124 192 H 166 C 200 192 214 166 200 148 C 189 133 164 137 160 156"
+          fill="none" stroke="#111111" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="228" y="164" font-family="Georgia, 'Times New Roman', serif" font-size="96" font-weight="600" letter-spacing="-2.5" fill="#111111">Lamsa</text>
+</svg>

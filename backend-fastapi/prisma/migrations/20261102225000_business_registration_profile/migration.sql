@@ -1,0 +1,3 @@
+ALTER TABLE "Salon"
+ADD COLUMN "businessCategories" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+ADD COLUMN "specialties" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[];

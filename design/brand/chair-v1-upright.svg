@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Le Fauteuil — v1 upright</title>
+  <!-- one path, six clockwise rounded-rect subpaths: union via nonzero -->
+  <path fill="#242331" d="
+    M 88 26 H 96 A 12 12 0 0 1 96 50 H 88 A 12 12 0 0 1 88 26 Z
+    M 84 44 H 100 A 20 20 0 0 1 120 64 V 122 A 20 20 0 0 1 100 142 H 84 A 20 20 0 0 1 64 122 V 64 A 20 20 0 0 1 84 44 Z
+    M 110 98 H 176 A 12 12 0 0 1 176 122 H 110 A 12 12 0 0 1 110 98 Z
+    M 82 134 H 174 A 18 18 0 0 1 174 170 H 82 A 18 18 0 0 1 82 134 Z
+    M 128 164 A 12 12 0 0 1 128 208 A 12 12 0 0 1 128 164 Z
+    M 91 202 H 165 A 11 11 0 0 1 165 224 H 91 A 11 11 0 0 1 91 202 Z
+  "/>
+</svg>

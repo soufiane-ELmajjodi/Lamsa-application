@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 concept C — the 9 with a shear-cut snip</title>
+  <!-- closed ring bowl + detached tail bar; both ends of the bar cut at 45°, parallel -->
+  <path fill="#000000" d="
+    M 64 88 A 64 64 0 1 1 192 88 A 64 64 0 1 1 64 88 Z
+    M 94 88 A 34 34 0 1 0 162 88 A 34 34 0 1 0 94 88 Z
+    M 154.8 171.2 L 197.2 128.8 L 197.2 188.8 L 154.8 231.2 Z
+  "/>
+</svg>

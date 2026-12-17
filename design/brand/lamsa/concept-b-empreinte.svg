@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Lamsa concept B: the touch print">
+  <g fill="none" stroke="#111111" stroke-width="16" stroke-linecap="round">
+    <path d="M64 208 C 44 158 48 96 86 60 C 116 32 156 32 186 56 C 214 78 220 124 214 156"/>
+    <path d="M94 206 C 82 162 82 112 108 88 C 130 68 160 72 178 94 C 194 114 198 148 190 172"/>
+    <path d="M124 204 C 116 172 116 136 132 120 C 146 106 166 112 176 130 C 184 144 184 166 166 186"/>
+  </g>
+  <circle cx="150" cy="150" r="8.5" fill="#111111"/>
+</svg>

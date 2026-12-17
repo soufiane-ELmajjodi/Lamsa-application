@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 concept D — the 9 as a curl of hair (boucle)</title>
+  <!-- v2: tail starts on the ring centreline (r49 from centre) so its round cap fills the annulus exactly; curls left -->
+  <g stroke="#000000" stroke-width="30" fill="none" stroke-linecap="round">
+    <circle cx="128" cy="92" r="49"/>
+    <path d="M 168.1 120.1 C 175 140 177 165 177 180 L 177 196 A 30 30 0 0 1 117 196"/>
+  </g>
+</svg>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 530 256" width="530" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 wordmark — curl 9 variant (La Boucle) with Le Fauteuil</title>
+  <!-- the final glyph is the curl of concept D, rebuilt as fills: ring + tail curling left into a 180° hook
+       (curl centreline r22, stroke 30, hole d14, hook bottom at y221) -->
+  <path fill="#242331" d="
+    M 20 67 A 15 15 0 0 1 50 67 L 50 165 A 15 15 0 0 1 20 165 Z
+    M 35 180 A 15 15 0 0 1 35 150 L 95 150 A 15 15 0 0 1 95 180 Z
+    M 136 67 A 15 15 0 0 1 166 67 L 166 165 A 15 15 0 0 1 136 165 Z
+    M 136 137 A 45 45 0 0 1 226 137 L 196 137 A 15 15 0 0 0 166 137 Z
+    M 196 137 A 15 15 0 0 1 226 137 L 226 165 A 15 15 0 0 1 196 165 Z
+    M 252 67 A 15 15 0 0 1 282 67 L 282 165 A 15 15 0 0 1 252 165 Z
+    M 308 136 A 44 44 0 1 1 396 136 A 44 44 0 1 1 308 136 Z
+    M 338 136 A 14 14 0 1 0 366 136 A 14 14 0 1 0 338 136 Z
+    M 366 136 A 15 15 0 0 1 396 136 L 396 165 A 15 15 0 0 1 366 165 Z
+    M 422 136 A 44 44 0 1 1 510 136 A 44 44 0 1 1 422 136 Z
+    M 452 136 A 14 14 0 1 0 480 136 A 14 14 0 1 0 452 136 Z
+    M 480 136 A 15 15 0 0 1 510 136 L 510 184 A 37 37 0 0 1 446.8 210.2 A 15 15 0 0 1 468.1 188.9 A 7 7 0 0 0 480 184 Z
+  "/>
+</svg>

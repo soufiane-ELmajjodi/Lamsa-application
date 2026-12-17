@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 concept 1 — La Boucle: the 9 whose tail curls like a strand of hair</title>
+  <!-- ring bowl, stroke 30, centreline r49 (= annulus 34..64); tail starts on the centreline and hooks left -->
+  <g stroke="#000000" stroke-width="30" fill="none" stroke-linecap="round">
+    <circle cx="128" cy="85" r="49"/>
+    <path d="M 168.1 113.1 C 175 133 177 158 177 173 L 177 189 A 30 30 0 0 1 117 189"/>
+  </g>
+</svg>

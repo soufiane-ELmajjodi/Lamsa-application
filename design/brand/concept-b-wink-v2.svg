@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 concept B — the 9 as a winking head</title>
+  <!-- v2: hair is a bob band hanging at both sides (150°..30°), centred up-right so it reads swept, not a handset -->
+  <path fill="#000000" d="
+    M 70 105 A 56 56 0 1 1 182 105 A 56 56 0 1 1 70 105 Z
+    M 67.9 136 A 74 74 0 1 1 196.1 136 L 171.8 122 A 46 46 0 1 0 92.2 122 Z
+    M 111 149 L 141 149 L 137 219 A 11 11 0 0 1 115 219 Z
+    M 87 93 A 13 13 0 1 0 113 93 A 13 13 0 1 0 87 93 Z
+    M 133.42 96.95 A 19 8 -12 1 0 170.58 89.05 A 19 8 -12 1 0 133.42 96.95 Z
+  "/>
+</svg>

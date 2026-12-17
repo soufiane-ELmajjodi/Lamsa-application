@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lamsa favicon">
+  <rect width="1024" height="1024" fill="#151515"/>
+  <g transform="translate(207.0 224.5) scale(3.25)">
+    <path d="M88 40 V164 Q88 192 116 192 H172" fill="none" stroke="#B8934A" stroke-width="28" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="198" cy="166" r="28" fill="#B8934A"/>
+  </g>
+</svg>

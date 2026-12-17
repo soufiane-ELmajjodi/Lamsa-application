@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="t">
+  <title id="t">Lhla9 concept 3 — Le Coupe: the 9 sheared by a 45 degree snip</title>
+  <!-- closed ring bowl (outer 64 / inner 34) + tail bar (thickness 30) whose two ends are cut at 45 deg, parallel -->
+  <path fill="#000000" d="
+    M 64 88 A 64 64 0 1 1 192 88 A 64 64 0 1 1 64 88 Z
+    M 94 88 A 34 34 0 1 0 162 88 A 34 34 0 1 0 94 88 Z
+    M 154.8 171.2 L 197.2 128.8 L 197.2 188.8 L 154.8 231.2 Z
+  "/>
+</svg>
