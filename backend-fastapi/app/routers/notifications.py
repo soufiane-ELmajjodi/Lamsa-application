@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_db
@@ -13,6 +14,10 @@ from ..services import notifications as notifications_service
 from ..utils import data_response, page_response
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
+
+
+class MarkReadBatchIn(BaseModel):
+    ids: list[str] = Field(default_factory=list, max_length=200)
 
 
 @router.get("")
@@ -54,6 +59,17 @@ async def unread_count(
 ) -> dict:
     return data_response(
         {"unreadCount": await notifications_service.unread_count(db, user.id)}
+    )
+
+
+@router.post("/read")
+async def mark_many_read(
+    payload: MarkReadBatchIn,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return data_response(
+        await notifications_service.mark_many_read(db, user.id, payload.ids)
     )
 
 

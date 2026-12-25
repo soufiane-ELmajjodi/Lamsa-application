@@ -10,21 +10,20 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_text.dart';
 
 import '../models/message.dart';
-import '../models/subscription.dart';
 import '../services/api_client.dart';
 import '../services/chat_realtime_service.dart';
 import '../services/messages_service.dart';
 import '../services/owner_service.dart';
 import '../services/owner_tools_service.dart';
 import '../services/reviews_service.dart';
-import '../services/subscriptions_service.dart';
 import '../state/app_state.dart';
+import '../state/favorites_inbox.dart';
+import '../state/messages_inbox.dart';
 import '../state/notifications_inbox.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/city_picker.dart';
-import '../widgets/feature_locked.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/rating_stars.dart';
 import '../widgets/salon_image.dart';
@@ -41,22 +40,17 @@ import 'owner_promotions_page.dart';
 import 'owner_stats_page.dart';
 import 'owner_team_page.dart';
 import 'publish_post_page.dart';
-import 'subscription_page.dart';
 
 class CoiffeurPage extends StatefulWidget {
   const CoiffeurPage({
     super.key,
     this.service,
-    this.subscriptions,
     this.tools,
     this.focusBookings = false,
   });
 
   /// Injectable for tests; defaults to the HTTP-backed implementation.
   final OwnerService? service;
-
-  /// Injectable for tests; defaults to the HTTP-backed implementation.
-  final SubscriptionsService? subscriptions;
 
   /// PRO/BUSINESS tools (promotions, stats, team...), injectable for tests.
   final OwnerToolsService? tools;
@@ -93,12 +87,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   };
 
   late final OwnerService _service;
-  late final SubscriptionsService _subscriptions;
   late final OwnerToolsService _tools;
-
-  ProfessionalSubscription? _subscription;
-  bool _loadingSubscription = false;
-  bool _subscriptionError = false;
   List<OwnerSalon> _salons = const [];
   OwnerSalon? _selected;
   List<OwnerBooking> _bookings = const [];
@@ -116,6 +105,10 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   bool _uploadingPhotos = false;
   String? _error;
   String? _bookingsError;
+  String? _servicesError;
+  String? _hoursError;
+  String? _reviewsError;
+  String? _conversationsError;
   final Set<String> _savingStaff = {};
   final Set<String> _confirmingBookings = {};
 
@@ -123,16 +116,17 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   void initState() {
     super.initState();
     _service = widget.service ?? ApiOwnerService();
-    _subscriptions = widget.subscriptions ?? ApiSubscriptionsService();
     _tools = widget.tools ?? ApiOwnerToolsService();
     notificationsInbox.start();
+    messagesInbox.start();
+    favoritesInbox.start();
     chatRealtime.start();
     _load();
-    _loadSubscription();
-    // New client reservations must appear without a manual refresh.
+    // New client reservations must appear without a manual refresh. Silent:
+    // the list stays visible instead of flashing a spinner every 15 s.
     _bookingsRefresh = Timer.periodic(const Duration(seconds: 15), (_) {
       final salon = _selected;
-      if (mounted && salon != null) _loadBookings(salon);
+      if (mounted && salon != null) _loadBookings(salon, silent: true);
     });
   }
 
@@ -143,6 +137,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -152,7 +147,17 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       if (!mounted) return;
       setState(() {
         _salons = salons;
-        _selected = salons.isNotEmpty ? salons.first : null;
+        // Keep the branch the owner is working on across refreshes; only fall
+        // back to the first salon when it disappeared or nothing was selected.
+        final previousId = _selected?.id;
+        OwnerSalon? next;
+        for (final salon in salons) {
+          if (salon.id == previousId) {
+            next = salon;
+            break;
+          }
+        }
+        _selected = next ?? (salons.isNotEmpty ? salons.first : null);
         _loading = false;
       });
       if (_selected != null) await _loadBookings(_selected!);
@@ -206,38 +211,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
     }
   }
 
-  Future<void> _loadSubscription() async {
-    setState(() {
-      _loadingSubscription = true;
-      _subscriptionError = false;
-    });
-    try {
-      final snapshot = await _subscriptions.mySubscription();
-      if (!mounted) return;
-      setState(() => _subscription = snapshot.subscription);
-    } on ApiException {
-      if (!mounted) return;
-      setState(() => _subscriptionError = true);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _subscriptionError = true);
-    } finally {
-      if (mounted) setState(() => _loadingSubscription = false);
-    }
-  }
-
-  /// Staff management is a BUSINESS feature; PRO/BASIC see an upgrade notice
-  /// and cannot toggle team members (the API enforces the same rule).
-  bool get _staffManagementLocked =>
-      _subscription != null && !_subscription!.hasFeature('staff_management');
-
-  Future<void> _openSubscription() async {
-    await Navigator.of(
-      context,
-    ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionPage()));
-    if (mounted) await _loadSubscription();
-  }
-
   /// New customer requests first, then confirmed, then closed bookings.
   /// Within a group, upcoming appointments are soonest-first and closed ones
   /// are most-recent-first.
@@ -271,29 +244,45 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
     });
   }
 
-  Future<void> _loadBookings(OwnerSalon salon) async {
-    setState(() {
-      _loadingBookings = true;
-      _bookingsError = null;
-      _bookings = const [];
-    });
+  int _bookingsRequest = 0;
+
+  Future<void> _loadBookings(OwnerSalon salon, {bool silent = false}) async {
+    if (!mounted) return;
+    final request = ++_bookingsRequest;
+    if (!silent) {
+      setState(() {
+        _loadingBookings = true;
+        _bookingsError = null;
+        _bookings = const [];
+      });
+    }
     try {
       final bookings = await _service.bookings(salon.id);
-      if (!mounted || _selected?.id != salon.id) return;
+      if (!mounted || _selected?.id != salon.id || request != _bookingsRequest) {
+        return;
+      }
       setState(() {
         _bookings = [...bookings]..sort(_compareBookings);
         _loadingBookings = false;
+        _bookingsError = null;
       });
     } on ApiException catch (error) {
-      if (!mounted || _selected?.id != salon.id) return;
+      if (!mounted || _selected?.id != salon.id || request != _bookingsRequest) {
+        return;
+      }
       setState(() {
-        _bookingsError = error.message;
+        // A failed background refresh keeps the list already on screen.
+        if (!silent || _bookings.isEmpty) _bookingsError = error.message;
         _loadingBookings = false;
       });
     } catch (_) {
-      if (!mounted || _selected?.id != salon.id) return;
+      if (!mounted || _selected?.id != salon.id || request != _bookingsRequest) {
+        return;
+      }
       setState(() {
-        _bookingsError = 'Impossible de charger les demandes.';
+        if (!silent || _bookings.isEmpty) {
+          _bookingsError = 'Impossible de charger les demandes.';
+        }
         _loadingBookings = false;
       });
     }
@@ -301,8 +290,21 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
 
   Future<void> _selectSalon(OwnerSalon salon) async {
     if (salon.id == _selected?.id) return;
-    setState(() => _selected = salon);
-    await _loadBookings(salon);
+    setState(() {
+      _selected = salon;
+      _reviews = const [];
+      _services = const [];
+      _hours = const [];
+      _reviewsError = null;
+      _servicesError = null;
+      _hoursError = null;
+    });
+    await Future.wait([
+      _loadBookings(salon),
+      _loadReviews(salon),
+      _loadServices(salon),
+      _loadHours(salon),
+    ]);
   }
 
   Future<void> _toggleStaff(OwnerStaff staff, bool value) async {
@@ -352,6 +354,9 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       final updated = await _service.setBookingStatus(booking.id, status);
       if (!mounted) return;
       setState(() {
+        // Invalidate any background poll that started before this change so
+        // its older snapshot cannot overwrite the new status.
+        _bookingsRequest++;
         final index = _bookings.indexWhere((item) => item.id == updated.id);
         if (index >= 0) {
           _bookings = [..._bookings]..[index] = updated;
@@ -403,7 +408,9 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
               ),
               icon: const Icon(Icons.home_outlined, size: 18),
               label: Text(context.tr('Accueil')),
-              style: TextButton.styleFrom(foregroundColor: _ink),
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
           if (_selected != null)
             IconButton(
@@ -414,12 +421,11 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                     builder: (_) => PublishPostPage(
                       salonId: _selected!.id,
                       salonName: _selected!.name,
-                      videoAllowed:
-                          _subscription?.hasFeature('video_portfolio') ?? true,
-                    ),
+                                ),
                   ),
                 );
-                if (published == true) {
+                if (!mounted) return;
+                if (published == true && mounted) {
                   _showMessage('Publication ajoutée au feed.');
                 }
               },
@@ -523,16 +529,11 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
     }
 
     return RefreshIndicator(
-      onRefresh: () async {
-        await _load();
-        await _loadSubscription();
-      },
+      onRefresh: _load,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(22, 8, 22, 28),
         children: [
           _buildSalonCard(salon),
-          const SizedBox(height: 14),
-          _buildSubscriptionCard(),
           const SizedBox(height: 14),
           _buildOwnerTools(salon),
           const SizedBox(height: 18),
@@ -562,16 +563,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                 Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    if (_subscription?.active == true &&
-                        (_subscription?.hasFeature('reservations') ?? false))
-                      Text(
-                        'Illimitées',
-                        style: TextStyle(
-                          color: palette.goldDeep,
-                          fontSize: 9.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
                     Text(
                       '${_bookings.where((item) => item.isPending).length} à confirmer',
                       style: TextStyle(
@@ -653,10 +644,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
           const SizedBox(height: 20),
           _buildHoursSection(salon),
           const SizedBox(height: 24),
-          if (_staffManagementLocked) ...[
-            _buildStaffUpgradeNotice(),
-            const SizedBox(height: 16),
-          ],
           Row(
             children: [
               Expanded(
@@ -670,17 +657,16 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                   ),
                 ),
               ),
-              if (!_staffManagementLocked)
-                IconButton(
-                  tooltip: 'Ajouter un employé',
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => _openTeam(salon),
-                  icon: const Icon(
-                    Icons.person_add_alt_1_outlined,
-                    size: 19,
-                    color: _ink,
-                  ),
+              IconButton(
+                tooltip: 'Ajouter un employé',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _openTeam(salon),
+                icon: const Icon(
+                  Icons.person_add_alt_1_outlined,
+                  size: 19,
+                  color: _ink,
                 ),
+              ),
               Text(
                 '${salon.staff.where((member) => member.isActive).length} actif(s)',
                 style: TextStyle(
@@ -808,6 +794,43 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
               ],
             ),
           ),
+          if (_salons.length > 1) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: palette.surface,
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: palette.border),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: salon.id,
+                  isExpanded: true,
+                  dropdownColor: palette.surface,
+                  style: TextStyle(
+                    color: palette.ink,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  items: [
+                    for (final item in _salons)
+                      DropdownMenuItem(value: item.id, child: Text(item.name)),
+                  ],
+                  onChanged: (id) {
+                    OwnerSalon? picked;
+                    for (final item in _salons) {
+                      if (item.id == id) {
+                        picked = item;
+                        break;
+                      }
+                    }
+                    if (picked != null) _selectSalon(picked);
+                  },
+                ),
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -1117,24 +1140,25 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
         );
       },
     );
-    if (saved != true || !mounted) {
-      name.dispose();
-      city.dispose();
-      address.dispose();
-      phone.dispose();
-      description.dispose();
-      return;
-    }
+    final nameValue = name.text.trim();
+    final cityValue = city.text.trim();
+    final addressValue = address.text.trim();
+    final phoneValue = phone.text.trim();
+    final descriptionValue = description.text.trim();
+    name.dispose();
+    city.dispose();
+    address.dispose();
+    phone.dispose();
+    description.dispose();
+    if (saved != true || !mounted) return;
     try {
       await _service.updateSalon(
         salon.id,
-        name: name.text.trim().isEmpty ? null : name.text.trim(),
-        cityName: city.text.trim().isEmpty ? null : city.text.trim(),
-        address: address.text.trim().isEmpty ? null : address.text.trim(),
-        phone: phone.text.trim(),
-        description: description.text.trim().isEmpty
-            ? null
-            : description.text.trim(),
+        name: nameValue.isEmpty ? null : nameValue,
+        cityName: cityValue.isEmpty ? null : cityValue,
+        address: addressValue.isEmpty ? null : addressValue,
+        phone: phoneValue,
+        description: descriptionValue.isEmpty ? null : descriptionValue,
       );
       await _load();
       await appState.retry();
@@ -1143,8 +1167,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       _showMessage(error.message);
     } catch (_) {
       _showMessage('Impossible de mettre à jour l’établissement.');
-    } finally {
-      // Leave controllers to GC while the bottom sheet closes.
     }
   }
 
@@ -1317,24 +1339,42 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   }
 
   Future<void> _loadServices(OwnerSalon salon) async {
-    setState(() => _loadingServices = true);
+    if (!mounted) return;
+    setState(() {
+      _loadingServices = true;
+      _servicesError = null;
+    });
     try {
       final services = await _service.services(salon.id);
-      if (!mounted) return;
-      setState(() => _services = services);
+      if (!mounted || _selected?.id != salon.id) return;
+      setState(() {
+        _services = services;
+        _servicesError = null;
+      });
     } catch (_) {
-      // The section stays empty; the owner can retry by pulling to refresh.
+      // Do not show the "create your first service" CTA on a load failure.
+      if (!mounted || _selected?.id != salon.id) return;
+      setState(() => _servicesError = 'Impossible de charger vos prestations.');
     } finally {
-      if (mounted) setState(() => _loadingServices = false);
+      if (mounted && _selected?.id == salon.id) {
+        setState(() => _loadingServices = false);
+      }
     }
   }
 
   Future<void> _loadHours(OwnerSalon salon) async {
+    if (!mounted) return;
     try {
       final hours = await _service.openingHours(salon.id);
-      if (!mounted) return;
-      setState(() => _hours = hours);
-    } catch (_) {}
+      if (!mounted || _selected?.id != salon.id) return;
+      setState(() {
+        _hours = hours;
+        _hoursError = null;
+      });
+    } catch (_) {
+      if (!mounted || _selected?.id != salon.id) return;
+      setState(() => _hoursError = 'Impossible de charger vos horaires.');
+    }
   }
 
   Widget _buildServicesSection(OwnerSalon salon) {
@@ -1388,7 +1428,9 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
             ],
           ),
           const SizedBox(height: 10),
-          if (_services.isEmpty)
+          if (_servicesError != null && _services.isEmpty)
+            _buildSectionError(_servicesError!, () => _loadServices(salon))
+          else if (_services.isEmpty)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
@@ -1542,166 +1584,40 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   }
 
   Future<void> _editService(OwnerSalon salon, OwnerServiceItem? service) async {
-    final name = TextEditingController(text: service?.name ?? '');
-    final description = TextEditingController(text: service?.description ?? '');
-    final price = TextEditingController(
-      text: service == null ? '' : service.price.toStringAsFixed(0),
-    );
-    final duration = TextEditingController(
-      text: '${service?.durationMinutes ?? 30}',
-    );
     List<DepartmentInfo> departments = const [];
-    if ((_subscription?.active ?? false) &&
-        (_subscription?.hasFeature('departments') ?? false)) {
-      try {
-        departments = await _tools.departments(salon.id);
-      } catch (_) {}
-    }
-    if (!mounted) {
-      name.dispose();
-      description.dispose();
-      price.dispose();
-      duration.dispose();
-      return;
-    }
-    String? departmentId = service?.departmentId;
-    final saved = await showModalBottomSheet<bool>(
+    try {
+      departments = await _tools.departments(salon.id);
+    } catch (_) {}
+    if (!mounted) return;
+    // The sheet owns its text controllers and disposes them with its route so
+    // the closing animation never rebuilds a disposed controller.
+    final form = await showModalBottomSheet<_ServiceFormData>(
       context: context,
       isScrollControlled: true,
-      builder: (sheetContext) {
-        return Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(
-                  service == null
-                      ? 'Nouvelle prestation'
-                      : 'Modifier la prestation',
-                  style: Theme.of(sheetContext).textTheme.titleLarge,
-                ),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: name,
-                  textCapitalization: TextCapitalization.sentences,
-                  decoration: InputDecoration(
-                    labelText: sheetContext.tr('Nom de la prestation'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: description,
-                  minLines: 1,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                    labelText: sheetContext.tr('Description (facultatif)'),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: price,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: sheetContext.tr('Prix (DH)'),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: duration,
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: sheetContext.tr('Durée (minutes)'),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (departments.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String?>(
-                    initialValue: departmentId,
-                    decoration: InputDecoration(
-                      labelText: sheetContext.tr('Département'),
-                    ),
-                    items: [
-                      DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text(sheetContext.tr('Aucun département')),
-                      ),
-                      for (final department in departments)
-                        DropdownMenuItem<String?>(
-                          value: department.id,
-                          child: Text(department.name),
-                        ),
-                    ],
-                    onChanged: (value) => departmentId = value,
-                  ),
-                ],
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () => Navigator.of(sheetContext).pop(true),
-                  child: Text(sheetContext.tr('Enregistrer')),
-                ),
-              ],
-            ),
-          ),
-        );
-      },
+      builder: (sheetContext) =>
+          _ServiceEditorSheet(service: service, departments: departments),
     );
-    if (saved != true || !mounted) {
-      name.dispose();
-      description.dispose();
-      price.dispose();
-      duration.dispose();
-      return;
-    }
-
-    final parsedPrice = double.tryParse(price.text.trim().replaceAll(',', '.'));
-    final parsedDuration = int.tryParse(duration.text.trim());
-    if (name.text.trim().length < 2 ||
-        parsedPrice == null ||
-        parsedPrice <= 0 ||
-        parsedDuration == null ||
-        parsedDuration < 5) {
-      name.dispose();
-      description.dispose();
-      price.dispose();
-      duration.dispose();
-      _showMessage('Renseignez un nom, un prix et une durée valides.');
-      return;
-    }
+    if (form == null || !mounted) return;
 
     try {
       if (service == null) {
         await _service.createService(
           salon.id,
-          name: name.text.trim(),
-          description: description.text,
-          price: parsedPrice,
-          durationMinutes: parsedDuration,
+          name: form.name,
+          description: form.description,
+          price: form.price,
+          durationMinutes: form.durationMinutes,
           isActive: true,
-          departmentId: departmentId,
+          departmentId: form.departmentId,
         );
       } else {
         await _service.updateService(
           service.id,
-          name: name.text.trim(),
-          description: description.text,
-          price: parsedPrice,
-          durationMinutes: parsedDuration,
-          departmentId: departmentId,
+          name: form.name,
+          description: form.description,
+          price: form.price,
+          durationMinutes: form.durationMinutes,
+          departmentId: form.departmentId,
         );
       }
       await _loadServices(salon);
@@ -1711,8 +1627,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       _showMessage(error.message);
     } catch (_) {
       _showMessage('Impossible d’enregistrer la prestation.');
-    } finally {
-      // Leave controllers to GC while the bottom sheet closes.
     }
   }
 
@@ -1724,71 +1638,11 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
         .toList();
     if (specialties.isEmpty) return;
 
-    final price = TextEditingController(text: '100');
-    final duration = TextEditingController(text: '30');
-    final confirmed = await showDialog<bool>(
+    final form = await showDialog<_GenerateServicesData>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(dialogContext.tr('Créer depuis mes spécialités')),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              dialogContext.tr(
-                'Une prestation par spécialité sera créée. Vous pourrez ajuster chaque tarif ensuite.',
-              ),
-              style: const TextStyle(fontSize: 12.5, height: 1.4),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: price,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-              ),
-              decoration: InputDecoration(
-                labelText: dialogContext.tr('Tarif de départ (DH)'),
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: duration,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: dialogContext.tr('Durée (minutes)'),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(dialogContext.tr('Créer')),
-          ),
-        ],
-      ),
+      builder: (dialogContext) => const _GenerateServicesDialog(),
     );
-    if (confirmed != true || !mounted) {
-      price.dispose();
-      duration.dispose();
-      return;
-    }
-
-    final parsedPrice = double.tryParse(price.text.trim().replaceAll(',', '.'));
-    final parsedDuration = int.tryParse(duration.text.trim());
-    if (parsedPrice == null ||
-        parsedPrice <= 0 ||
-        parsedDuration == null ||
-        parsedDuration < 5) {
-      price.dispose();
-      duration.dispose();
-      _showMessage('Renseignez un prix et une durée valides.');
-      return;
-    }
+    if (form == null || !mounted) return;
 
     setState(() => _loadingServices = true);
     var created = 0;
@@ -1797,8 +1651,8 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
         await _service.createService(
           salon.id,
           name: name,
-          price: parsedPrice,
-          durationMinutes: parsedDuration,
+          price: form.price,
+          durationMinutes: form.durationMinutes,
           isActive: true,
         );
         created += 1;
@@ -1814,7 +1668,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       _showMessage('Impossible de créer les prestations.');
     } finally {
       if (mounted) setState(() => _loadingServices = false);
-      // Leave controllers to GC while the dialog closes.
     }
   }
 
@@ -1860,7 +1713,9 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
             ],
           ),
           const SizedBox(height: 6),
-          if (sorted.isEmpty)
+          if (_hoursError != null && sorted.isEmpty)
+            _buildSectionError(_hoursError!, () => _loadHours(salon))
+          else if (sorted.isEmpty)
             const Text(
               'Horaires non renseignés.',
               style: TextStyle(color: _muted, fontSize: 12),
@@ -1955,6 +1810,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
               : [for (final hour in _hours) hour.copyWith()]
           ..sort((a, b) => a.dayOfWeek.compareTo(b.dayOfWeek));
 
+    String? hoursError;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -2037,6 +1893,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                                                   );
                                               if (picked == null) return;
                                               setSheetState(() {
+                                                hoursError = null;
                                                 drafts[index] = drafts[index]
                                                     .copyWith(
                                                       opensAtMinutes:
@@ -2081,6 +1938,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                                                   );
                                               if (picked == null) return;
                                               setSheetState(() {
+                                                hoursError = null;
                                                 drafts[index] = drafts[index]
                                                     .copyWith(
                                                       closesAtMinutes:
@@ -2113,15 +1971,29 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                             ],
                           ),
                         ),
+                      if (hoursError != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(
+                            hoursError!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 12),
                       FilledButton(
                         onPressed: () {
                           for (final hour in drafts) {
                             if (!hour.isClosed &&
                                 hour.opensAtMinutes >= hour.closesAtMinutes) {
-                              _showMessage(
-                                'L’ouverture doit précéder la fermeture.',
-                              );
+                              setSheetState(() {
+                                hoursError =
+                                    'L’ouverture doit précéder la fermeture.';
+                              });
                               return;
                             }
                           }
@@ -2309,13 +2181,14 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       _showMessage('Impossible de sélectionner des photos.');
       return;
     }
-    if (files.isEmpty) return;
+    if (files.isEmpty || !mounted) return;
 
     setState(() => _uploadingPhotos = true);
     var uploaded = 0;
     try {
       for (final file in files.take(remaining)) {
         final bytes = await file.readAsBytes();
+        if (!mounted) return;
         await _service.uploadSalonImage(
           salon.id,
           bytes: bytes,
@@ -2325,7 +2198,9 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
         );
         uploaded += 1;
       }
+      if (!mounted) return;
       await _load();
+      if (!mounted) return;
       await appState.retry();
       _showMessage(
         uploaded == 1 ? 'Photo ajoutée.' : '$uploaded photos ajoutées.',
@@ -2456,143 +2331,11 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
     _ => category,
   };
 
-  Widget _buildSubscriptionCard() {
-    final palette = AppPalette.of(context);
-    final subscription = _subscription;
-    final Color accent;
-    final String title;
-    final String subtitle;
-    final String cta;
-    if (subscription == null) {
-      if (_loadingSubscription) {
-        accent = _accent;
-        title = 'Abonnement';
-        subtitle = 'Chargement de votre formule…';
-        cta = 'Gérer';
-      } else if (_subscriptionError) {
-        accent = const Color(0xFFB07A2A);
-        title = 'Abonnement indisponible';
-        subtitle = 'Réessayez dans un instant.';
-        cta = 'Réessayer';
-      } else {
-        accent = _accent;
-        title = 'Aucun abonnement actif';
-        subtitle = 'Choisissez une formule pour votre espace professionnel.';
-        cta = 'Découvrir';
-      }
-    } else {
-      switch (subscription.status) {
-        case 'TRIAL':
-          accent = const Color(0xFFB07A2A);
-          title = 'Essai ${subscription.plan.name}';
-          subtitle =
-              '${subscription.daysLeft} jour${subscription.daysLeft > 1 ? 's' : ''} restant${subscription.daysLeft > 1 ? 's' : ''} · échéance le '
-              '${subscription.currentPeriodEnd == null ? '—' : Formatters.shortDate(subscription.currentPeriodEnd!)}';
-          cta = 'Changer de plan';
-        case 'ACTIVE':
-          accent = _green;
-          title = 'Formule ${subscription.plan.name}';
-          subtitle =
-              'Actif · ${subscription.daysLeft} jour${subscription.daysLeft > 1 ? 's' : ''} restant${subscription.daysLeft > 1 ? 's' : ''}';
-          cta = 'Changer de plan';
-        case 'CANCELLED':
-          accent = palette.danger;
-          title = 'Abonnement annulé';
-          subtitle = 'Choisissez une formule pour réactiver votre espace.';
-          cta = 'Renouveler';
-        case 'PENDING':
-          accent = palette.warning;
-          title = 'Paiement requis';
-          subtitle =
-              'Formule ${subscription.plan.name} réservée. Réglez puis attendez la validation de l’administration.';
-          cta = 'Payer';
-        default:
-          accent = palette.danger;
-          title = 'Abonnement expiré';
-          subtitle = 'Nouvelles réservations et modifications bloquées. Renouvelez pour continuer.';
-          cta = 'Renouveler';
-      }
-    }
-    final onTap = _subscriptionError && subscription == null
-        ? _loadSubscription
-        : _openSubscription;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accent.withValues(alpha: 0.35)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.workspace_premium_outlined,
-              color: accent,
-              size: 21,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    color: _muted,
-                    fontSize: 11,
-                    height: 1.3,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          if (_loadingSubscription)
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            TextButton(
-              onPressed: onTap,
-              child: Text(
-                cta,
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-
   List<_OwnerTool> _ownerTools(OwnerSalon salon) => [
     _OwnerTool(
       title: 'Promotions',
       subtitle: 'Offres et réductions',
       icon: Icons.local_offer_outlined,
-      feature: 'promotions',
-      plan: 'PRO',
       builder: () => OwnerPromotionsPage(
         salonId: salon.id,
         salonName: salon.name,
@@ -2604,8 +2347,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       title: 'Statistiques',
       subtitle: 'Clients et prestations',
       icon: Icons.insights_rounded,
-      feature: 'advanced_stats',
-      plan: 'PRO',
       builder: () => OwnerStatsPage(
         salonId: salon.id,
         salonName: salon.name,
@@ -2616,8 +2357,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       title: 'Équipe',
       subtitle: 'Comptes employés',
       icon: Icons.groups_outlined,
-      feature: 'employee_accounts',
-      plan: 'BUSINESS',
       builder: () => OwnerTeamPage(
         salonId: salon.id,
         salonName: salon.name,
@@ -2630,8 +2369,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       title: 'Départements',
       subtitle: 'Organiser les services',
       icon: Icons.account_tree_outlined,
-      feature: 'departments',
-      plan: 'BUSINESS',
       builder: () => OwnerDepartmentsPage(
         salonId: salon.id,
         salonName: salon.name,
@@ -2642,8 +2379,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       title: 'Rapports business',
       subtitle: 'Toutes vos branches',
       icon: Icons.assessment_outlined,
-      feature: 'business_reports',
-      plan: 'BUSINESS',
       builder: () => OwnerBusinessReportsPage(
         salonId: salon.id,
         salonName: salon.name,
@@ -2654,48 +2389,27 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       title: 'Nouvelle branche',
       subtitle: 'Multi-établissements',
       icon: Icons.add_business_outlined,
-      feature: 'multi_branch',
-      plan: 'BUSINESS',
       builder: () => OwnerAddBranchPage(tools: _tools),
       reloadAfter: true,
     ),
   ];
 
   Widget _buildOwnerTools(OwnerSalon salon) {
-    final subscription = _subscription;
-    if (subscription == null) return const SizedBox.shrink();
     final palette = AppPalette.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Outils professionnels',
-                style: TextStyle(
-                  color: palette.ink,
-                  fontSize: 16,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-            TextButton(
-              onPressed: _openSubscription,
-              child: Text(
-                'Changer de plan',
-                style: TextStyle(
-                  color: palette.goldDeep,
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
+        Text(
+          'Outils professionnels',
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: 16,
+            fontWeight: FontWeight.w800,
+          ),
         ),
         const SizedBox(height: 2),
         Text(
-          'Fonctionnalités incluses dans votre formule.',
+          'Tous les outils sont inclus gratuitement.',
           style: TextStyle(color: palette.muted, fontSize: 11),
         ),
         const SizedBox(height: 10),
@@ -2703,79 +2417,18 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final tool in _ownerTools(salon).where(
-              (tool) =>
-                  tool.plan != 'BUSINESS' ||
-                  subscription.plan.code == 'BUSINESS',
-            ))
-              _ownerToolTile(tool, subscription),
+            for (final tool in _ownerTools(salon)) _ownerToolTile(tool),
           ],
         ),
-        if (subscription.availableFeatures.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Material(
-            type: MaterialType.transparency,
-            child: Theme(
-              data: Theme.of(context)
-                  .copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                tilePadding: EdgeInsets.zero,
-                childrenPadding: const EdgeInsets.only(bottom: 4),
-                dense: true,
-                title: Text(
-                  'Fonctionnalités de ma formule (${subscription.availableFeatures.length})',
-                  style: TextStyle(
-                    color: palette.ink,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                children: [
-                  for (final feature in subscription.availableFeatures)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Row(
-                        children: [
-                          Icon(
-                            Icons.check_circle_rounded,
-                            size: 14,
-                            color: palette.success,
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              feature.label,
-                              style: TextStyle(
-                                color: palette.inkSoft,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ),
-                          if (feature.comingSoon)
-                            Text(
-                              'Bientôt',
-                              style: TextStyle(
-                                color: palette.goldDeep,
-                                fontSize: 8.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
       ],
     );
   }
 
-  Widget _ownerToolTile(_OwnerTool tool, ProfessionalSubscription sub) {
-    final palette = AppPalette.of(context);
-    final unlocked = sub.active && sub.hasFeature(tool.feature);
-    final color = unlocked ? palette.goldDeep : palette.muted;
+  Widget _ownerToolTile(_OwnerTool tool) {
+    // The card always has a white surface, so use fixed readable ink colours
+    // instead of dark-mode palette tokens (which turn light).
+    const cardInk = Color(0xFF151515);
+    const cardGold = Color(0xFF8C6B2F);
     return SizedBox(
       width: 160,
       child: Material(
@@ -2783,32 +2436,24 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
         borderRadius: BorderRadius.circular(16),
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
-          onTap: unlocked
-              ? () => _openTool(tool)
-              : () => _showLockedTool(tool, sub),
+          onTap: () => _openTool(tool),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: unlocked
-                    ? palette.goldDeep.withValues(alpha: 0.28)
-                    : palette.border,
-              ),
+              border: Border.all(color: cardGold.withValues(alpha: 0.28)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
                   children: [
-                    Icon(tool.icon, size: 18, color: color),
+                    Icon(tool.icon, size: 18, color: cardGold),
                     const Spacer(),
-                    Icon(
-                      unlocked
-                          ? Icons.arrow_forward_ios_rounded
-                          : Icons.lock_outline_rounded,
+                    const Icon(
+                      Icons.arrow_forward_ios_rounded,
                       size: 12,
-                      color: color,
+                      color: cardGold,
                     ),
                   ],
                 ),
@@ -2817,17 +2462,17 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                   tool.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.ink,
+                  style: const TextStyle(
+                    color: cardInk,
                     fontSize: 12,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
                 Text(
-                  unlocked ? tool.subtitle : 'Offre ${tool.plan}',
+                  tool.subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: color, fontSize: 9.5),
+                  style: const TextStyle(color: cardGold, fontSize: 9.5),
                 ),
               ],
             ),
@@ -2844,39 +2489,6 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       await _load();
     } else if (created == true && mounted) {
       await _load();
-    }
-  }
-
-  Future<void> _showLockedTool(
-    _OwnerTool tool,
-    ProfessionalSubscription sub,
-  ) async {
-    if (!sub.active) {
-      await _openSubscription();
-      return;
-    }
-    final open = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Offre ${tool.plan} requise'),
-        content: Text(
-          '« ${tool.title} » est disponible à partir de l’offre ${tool.plan}. '
-          'Votre formule actuelle est ${sub.plan.name}.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Plus tard'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Voir les offres'),
-          ),
-        ],
-      ),
-    );
-    if (open == true && mounted) {
-      await _openSubscription();
     }
   }
 
@@ -2938,37 +2550,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
       _showMessage('Réservation assignée à ${chosen.name}.');
     } on ApiException catch (error) {
       _showMessage(error.message);
-      if (!mounted) return;
-      await showUpgradeForError(context, error, onUpgraded: _loadSubscription);
     }
-  }
-
-  Widget _buildStaffUpgradeNotice() {
-    final palette = AppPalette.of(context);
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: palette.goldDeep.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: palette.goldDeep.withValues(alpha: 0.28)),
-      ),
-      child: Row(
-        children: [
-          Icon(Icons.lock_outline_rounded, color: palette.goldDeep, size: 19),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              'La gestion de l’équipe n’est pas incluse dans votre formule.',
-              style: TextStyle(
-                color: palette.ink,
-                fontSize: 11.8,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
   }
 
   Widget _buildStaffCard(OwnerStaff staff) {
@@ -3039,9 +2621,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                     child: Switch(
                       value: staff.isActive,
                       activeTrackColor: const Color(0xFF9FE1B2),
-                      onChanged: _staffManagementLocked
-                          ? null
-                          : (value) => _toggleStaff(staff, value),
+                      onChanged: (value) => _toggleStaff(staff, value),
                     ),
                   ),
           ),
@@ -3368,10 +2948,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                             'Réservation annulée pour ${booking.clientName}.',
                       ),
                     ),
-                  if ((_subscription?.active ?? false) &&
-                      (_subscription?.hasFeature('employee_accounts') ??
-                          false) &&
-                      (_selected?.staff.isNotEmpty ?? false))
+                  if (_selected?.staff.isNotEmpty ?? false)
                     _bookingAction(
                       label: 'Assigner',
                       onPressed: () => _assignBooking(booking),
@@ -3426,13 +3003,39 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   }
 
   Future<void> _loadConversations() async {
+    if (!mounted) return;
     try {
       final conversations = await MessagesService().conversations();
       if (!mounted) return;
-      setState(() => _conversations = conversations);
+      setState(() {
+        _conversations = conversations;
+        _conversationsError = null;
+      });
+      messagesInbox.updateUnreadCount(
+        conversations.fold(0, (sum, item) => sum + item.unreadCount),
+      );
     } catch (_) {
       // Messaging is optional on the dashboard; bookings still render.
+      if (!mounted) return;
+      setState(
+        () => _conversationsError = 'Impossible de charger les messages.',
+      );
     }
+  }
+
+  Widget _buildSectionError(String message, VoidCallback? onRetry) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            message,
+            style: const TextStyle(color: _muted, fontSize: 12.5),
+          ),
+        ),
+        if (onRetry != null)
+          TextButton(onPressed: onRetry, child: const Text('Réessayer')),
+      ],
+    );
   }
 
   Widget _buildConversations(OwnerSalon salon) {
@@ -3440,6 +3043,9 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
         .where((conversation) => conversation.salonId == salon.id)
         .take(3)
         .toList();
+    if (_conversationsError != null && items.isEmpty) {
+      return _buildSectionError(_conversationsError!, _loadConversations);
+    }
     if (items.isEmpty) {
       return _buildEmptyCard('Aucune conversation pour le moment.');
     }
@@ -3541,15 +3147,26 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   }
 
   Future<void> _loadReviews(OwnerSalon salon) async {
-    setState(() => _loadingReviews = true);
+    if (!mounted) return;
+    setState(() {
+      _loadingReviews = true;
+      _reviewsError = null;
+    });
     try {
       final reviews = await ReviewsService().forSalon(salon.id, limit: 5);
-      if (!mounted) return;
-      setState(() => _reviews = reviews);
+      if (!mounted || _selected?.id != salon.id) return;
+      setState(() {
+        _reviews = reviews;
+        _reviewsError = null;
+      });
     } catch (_) {
-      // Reviews are secondary; the dashboard keeps working offline.
+      // Reviews are secondary; show a retry row instead of "no reviews".
+      if (!mounted || _selected?.id != salon.id) return;
+      setState(() => _reviewsError = 'Impossible de charger les avis.');
     } finally {
-      if (mounted) setState(() => _loadingReviews = false);
+      if (mounted && _selected?.id == salon.id) {
+        setState(() => _loadingReviews = false);
+      }
     }
   }
 
@@ -3564,6 +3181,13 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
             child: CircularProgressIndicator(strokeWidth: 2),
           ),
         ),
+      );
+    }
+    if (_reviewsError != null && _reviews.isEmpty) {
+      final salon = _selected;
+      return _buildSectionError(
+        _reviewsError!,
+        salon == null ? null : () => _loadReviews(salon),
       );
     }
     if (_reviews.isEmpty) {
@@ -3649,18 +3273,19 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
     required String message,
     required Widget action,
   }) {
+    final palette = AppPalette.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, color: _muted, size: 52),
+            Icon(icon, color: palette.muted, size: 52),
             const SizedBox(height: 14),
             Text(
               title,
-              style: const TextStyle(
-                color: _ink,
+              style: TextStyle(
+                color: palette.ink,
                 fontSize: 19,
                 fontWeight: FontWeight.w800,
               ),
@@ -3669,7 +3294,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
             Text(
               message,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: _muted, fontSize: 13.5),
+              style: TextStyle(color: palette.muted, fontSize: 13.5),
             ),
             const SizedBox(height: 20),
             action,
@@ -3680,13 +3305,304 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   }
 }
 
+
+class _ServiceFormData {
+  const _ServiceFormData({
+    required this.name,
+    required this.description,
+    required this.price,
+    required this.durationMinutes,
+    this.departmentId,
+  });
+
+  final String name;
+  final String description;
+  final double price;
+  final int durationMinutes;
+  final String? departmentId;
+}
+
+/// Create/edit service sheet. Owns its text controllers so they live exactly
+/// as long as the route (including the closing animation).
+class _ServiceEditorSheet extends StatefulWidget {
+  const _ServiceEditorSheet({required this.service, required this.departments});
+
+  final OwnerServiceItem? service;
+  final List<DepartmentInfo> departments;
+
+  @override
+  State<_ServiceEditorSheet> createState() => _ServiceEditorSheetState();
+}
+
+class _ServiceEditorSheetState extends State<_ServiceEditorSheet> {
+  late final TextEditingController _name = TextEditingController(
+    text: widget.service?.name ?? '',
+  );
+  late final TextEditingController _description = TextEditingController(
+    text: widget.service?.description ?? '',
+  );
+  late final TextEditingController _price = TextEditingController(
+    text: widget.service == null
+        ? ''
+        : widget.service!.price.toStringAsFixed(0),
+  );
+  late final TextEditingController _duration = TextEditingController(
+    text: '${widget.service?.durationMinutes ?? 30}',
+  );
+  late String? _departmentId = widget.service?.departmentId;
+  String? _formError;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _description.dispose();
+    _price.dispose();
+    _duration.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final name = _name.text.trim();
+    final price = double.tryParse(_price.text.trim().replaceAll(',', '.'));
+    final duration = int.tryParse(_duration.text.trim());
+    if (name.length < 2 ||
+        price == null ||
+        price <= 0 ||
+        duration == null ||
+        duration < 5) {
+      setState(() {
+        _formError = 'Renseignez un nom, un prix et une durée valides.';
+      });
+      return;
+    }
+    Navigator.of(context).pop(
+      _ServiceFormData(
+        name: name,
+        description: _description.text,
+        price: price,
+        durationMinutes: duration,
+        departmentId: _departmentId,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final service = widget.service;
+    final departments = widget.departments;
+    final missingDepartment =
+        _departmentId != null &&
+        !departments.any((department) => department.id == _departmentId);
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              service == null
+                  ? 'Nouvelle prestation'
+                  : 'Modifier la prestation',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _name,
+              textCapitalization: TextCapitalization.sentences,
+              decoration: InputDecoration(
+                labelText: context.tr('Nom de la prestation'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _description,
+              minLines: 1,
+              maxLines: 3,
+              decoration: InputDecoration(
+                labelText: context.tr('Description (facultatif)'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _price,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: context.tr('Prix (DH)'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: TextField(
+                    controller: _duration,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: context.tr('Durée (minutes)'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (departments.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String?>(
+                initialValue: _departmentId,
+                decoration: InputDecoration(
+                  labelText: context.tr('Département'),
+                ),
+                items: [
+                  DropdownMenuItem<String?>(
+                    value: null,
+                    child: Text(context.tr('Aucun département')),
+                  ),
+                  if (missingDepartment)
+                    DropdownMenuItem<String?>(
+                      value: _departmentId,
+                      child: Text(_departmentId!),
+                    ),
+                  for (final department in departments)
+                    DropdownMenuItem<String?>(
+                      value: department.id,
+                      child: Text(department.name),
+                    ),
+                ],
+                onChanged: (value) => setState(() => _departmentId = value),
+              ),
+            ],
+            if (_formError != null) ...[
+              const SizedBox(height: 12),
+              Text(
+                _formError!,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.error,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            FilledButton(
+              onPressed: _submit,
+              child: Text(context.tr('Enregistrer')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _GenerateServicesData {
+  const _GenerateServicesData({
+    required this.price,
+    required this.durationMinutes,
+  });
+
+  final double price;
+  final int durationMinutes;
+}
+
+class _GenerateServicesDialog extends StatefulWidget {
+  const _GenerateServicesDialog();
+
+  @override
+  State<_GenerateServicesDialog> createState() =>
+      _GenerateServicesDialogState();
+}
+
+class _GenerateServicesDialogState extends State<_GenerateServicesDialog> {
+  final _price = TextEditingController(text: '100');
+  final _duration = TextEditingController(text: '30');
+  String? _error;
+
+  @override
+  void dispose() {
+    _price.dispose();
+    _duration.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final price = double.tryParse(_price.text.trim().replaceAll(',', '.'));
+    final duration = int.tryParse(_duration.text.trim());
+    if (price == null || price <= 0 || duration == null || duration < 5) {
+      setState(() => _error = 'Renseignez un prix et une durée valides.');
+      return;
+    }
+    Navigator.of(context).pop(
+      _GenerateServicesData(price: price, durationMinutes: duration),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(context.tr('Créer depuis mes spécialités')),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            context.tr(
+              'Une prestation par spécialité sera créée. Vous pourrez ajuster chaque tarif ensuite.',
+            ),
+            style: const TextStyle(fontSize: 12.5, height: 1.4),
+          ),
+          const SizedBox(height: 14),
+          TextField(
+            controller: _price,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: context.tr('Tarif de départ (DH)'),
+            ),
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _duration,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: context.tr('Durée (minutes)'),
+            ),
+          ),
+          if (_error != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              _error!,
+              style: TextStyle(
+                color: Theme.of(context).colorScheme.error,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Annuler'),
+        ),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(context.tr('Créer')),
+        ),
+      ],
+    );
+  }
+}
+
 class _OwnerTool {
   const _OwnerTool({
     required this.title,
     required this.subtitle,
     required this.icon,
-    required this.feature,
-    required this.plan,
     required this.builder,
     this.reloadAfter = false,
   });
@@ -3694,8 +3610,6 @@ class _OwnerTool {
   final String title;
   final String subtitle;
   final IconData icon;
-  final String feature;
-  final String plan;
   final Widget Function() builder;
   final bool reloadAfter;
 }

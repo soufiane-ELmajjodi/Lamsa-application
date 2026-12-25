@@ -9,15 +9,6 @@ import 'package:flutter_application_1/state/app_state.dart';
 
 import 'support/fakes.dart';
 import 'support/owner_tools_fakes.dart';
-import 'support/subscription_fakes.dart';
-
-FakeSubscriptionsService _subscriptions() => FakeSubscriptionsService(
-  snapshot: fakeSnapshot(
-    subscription: fakeSubscription(
-      plan: fakePlan(code: 'BUSINESS', name: 'Business', price: 199, rank: 3),
-    ),
-  ),
-);
 
 class _FakeOwnerService implements OwnerService {
   bool staffActive = true;
@@ -240,7 +231,7 @@ void main() {
         locale: const Locale('fr'),
         supportedLocales: const [Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: CoiffeurPage(service: fake, subscriptions: _subscriptions()),
+        home: CoiffeurPage(service: fake),
       ),
     );
     await tester.pumpAndSettle();
@@ -273,7 +264,7 @@ void main() {
         locale: const Locale('fr'),
         supportedLocales: const [Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: CoiffeurPage(service: fake, subscriptions: _subscriptions()),
+        home: CoiffeurPage(service: fake),
       ),
     );
     await tester.pumpAndSettle();
@@ -309,7 +300,7 @@ void main() {
         locale: const Locale('fr'),
         supportedLocales: const [Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: CoiffeurPage(service: fake, subscriptions: _subscriptions()),
+        home: CoiffeurPage(service: fake),
       ),
     );
     await tester.pumpAndSettle();
@@ -330,42 +321,35 @@ void main() {
     expect(find.text('Confirmer'), findsNothing);
   });
 
-  testWidgets('basic plan shows locked PRO tools and hides Business', (
-    tester,
-  ) async {
+  testWidgets('every professional tool is unlocked for free', (tester) async {
     final fake = _FakeOwnerService();
-    final subscriptions = FakeSubscriptionsService(
-      snapshot: fakeSnapshot(
-        subscription: fakeSubscription(
-          plan: fakePlan(code: 'BASIC', name: 'Basic', price: 49, rank: 1),
-        ),
-      ),
-    );
     await tester.pumpWidget(
       MaterialApp(
         locale: const Locale('fr'),
         supportedLocales: const [Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: CoiffeurPage(
-          service: fake,
-          subscriptions: subscriptions,
-          tools: FakeOwnerToolsService(),
-        ),
+        home: CoiffeurPage(service: fake, tools: FakeOwnerToolsService()),
       ),
     );
     await tester.pumpAndSettle();
 
     final list = find.byType(Scrollable).first;
-    for (final label in ['Promotions', 'Statistiques']) {
+    for (final label in [
+      'Promotions',
+      'Statistiques',
+      'Équipe',
+      'Départements',
+      'Rapports business',
+      'Nouvelle branche',
+    ]) {
       await tester.scrollUntilVisible(find.text(label), 250, scrollable: list);
       await tester.pumpAndSettle();
-      expect(find.text(label), findsOneWidget);
+      expect(find.text(label), findsOneWidget, reason: label);
     }
-    expect(find.text('Offre PRO'), findsWidgets);
-    // BUSINESS is no longer offered, so its tools stay hidden.
-    expect(find.text('Équipe', skipOffstage: false), findsNothing);
-    expect(find.text('Départements', skipOffstage: false), findsNothing);
-    expect(find.text('Offre BUSINESS', skipOffstage: false), findsNothing);
+    expect(find.textContaining('Offre '), findsNothing);
+    expect(find.byIcon(Icons.lock_outline_rounded), findsNothing);
+    expect(find.text('Changer de plan'), findsNothing);
+    expect(find.text('Mon abonnement'), findsNothing);
   });
 
   testWidgets('business plan can assign a booking to an employee', (
@@ -378,11 +362,7 @@ void main() {
         locale: const Locale('fr'),
         supportedLocales: const [Locale('fr')],
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
-        home: CoiffeurPage(
-          service: fake,
-          subscriptions: _subscriptions(),
-          tools: tools,
-        ),
+        home: CoiffeurPage(service: fake, tools: tools),
       ),
     );
     await tester.pumpAndSettle();

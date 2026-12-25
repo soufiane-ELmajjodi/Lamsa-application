@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_application_1/models/salon.dart';
 import 'package:flutter_application_1/widgets/category_menu.dart';
+import 'package:flutter_application_1/theme/app_theme.dart';
 import 'package:flutter_application_1/widgets/service_category_icon.dart';
 
 void main() {
@@ -130,6 +131,64 @@ void main() {
     await tester.pumpAndSettle();
     expect(picked, 'coupe');
     expect(find.text('Barbe'), findsNothing);
+  });
+
+  test('service icons use readable pastel glyphs on dark glass', () {
+    expect(
+      serviceCategoryGlyphColor(AppPalette.lightPalette, ServiceCategoryKind.beard),
+      const Color(0xFFA9CAF5),
+    );
+    expect(
+      serviceCategoryGlyphColor(AppPalette.lightPalette, ServiceCategoryKind.waxing),
+      const Color(0xFFF3B8CC),
+    );
+    expect(
+      serviceCategoryGlyphColor(AppPalette.lightPalette, ServiceCategoryKind.massage),
+      const Color(0xFFF6E0A8),
+    );
+    final men = AppPalette.menLightPalette;
+    expect(
+      serviceCategoryGlyphColor(men, ServiceCategoryKind.beard),
+      isNot(men.accent),
+    );
+  });
+
+  testWidgets('service icons are glass medallions with gradient ring and glow', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ServiceCategoryIcon(
+                  kind: ServiceCategoryKind.haircut,
+                  selected: true,
+                ),
+                SizedBox(height: 12),
+                ServiceGlyphBadge(kind: ServiceCategoryKind.nails),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(BackdropFilter), findsNWidgets(2));
+    final icon = tester.widget<Container>(
+      find
+          .descendant(
+            of: find.byType(ServiceCategoryIcon),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+    final decoration = icon.decoration! as BoxDecoration;
+    expect(decoration.shape, BoxShape.circle);
+    final ring = decoration.gradient! as LinearGradient;
+    expect(ring.colors, hasLength(4));
+    expect(decoration.boxShadow, isNotEmpty);
   });
 
   testWidgets('category orbs keep a label and respond to taps', (tester) async {

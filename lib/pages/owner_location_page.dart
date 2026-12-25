@@ -34,6 +34,7 @@ class _OwnerLocationPageState extends State<OwnerLocationPage> {
     setState(() => _locating = true);
     try {
       final position = await LocationService.getCurrentPosition();
+      if (!mounted) return;
       final point = LatLng(position.latitude, position.longitude);
       setState(() => _point = point);
       _mapController.move(point, 17);

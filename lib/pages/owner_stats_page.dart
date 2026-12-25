@@ -6,7 +6,6 @@ import '../services/owner_tools_service.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
-import '../widgets/feature_locked.dart';
 import '../widgets/section_header.dart';
 
 /// PRO analytics: booking/revenue KPIs, new clients, popular services and
@@ -68,7 +67,6 @@ class _OwnerStatsPageState extends State<OwnerStatsPage> {
         _loading = false;
         _error = error.message;
       });
-      await showUpgradeForError(context, error, onUpgraded: _load);
     } catch (_) {
       if (!mounted) return;
       setState(() {

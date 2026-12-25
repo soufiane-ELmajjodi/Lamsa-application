@@ -30,8 +30,12 @@ abstract final class SessionStore {
       Map<String, dynamic>? user;
       final rawUser = prefs.getString(_userKey);
       if (rawUser != null) {
-        final decoded = jsonDecode(rawUser);
-        if (decoded is Map<String, dynamic>) user = decoded;
+        try {
+          final decoded = jsonDecode(rawUser);
+          if (decoded is Map<String, dynamic>) user = decoded;
+        } catch (_) {
+          // Corrupt cached profile must not invalidate valid tokens.
+        }
       }
       return StoredSession(
         accessToken: access,

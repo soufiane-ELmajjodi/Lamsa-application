@@ -9,12 +9,24 @@ from starlette.responses import JSONResponse
 
 from .config import settings
 
-AUTH_PATHS = {
+# Only real credential checks skip counting successful attempts.
+AUTH_CREDENTIAL_PATHS = {
     "/api/v1/auth/login",
-    "/api/v1/auth/register",
     "/api/v1/auth/refresh",
+}
+
+# Every sensitive auth endpoint (including OTP verify/resend, registration and
+# forgot/reset password) shares the strict auth bucket. Their 2xx responses do
+# NOT reset the counter: forgot-password always answers 2xx and would
+# otherwise never be throttled.
+AUTH_PATHS = AUTH_CREDENTIAL_PATHS | {
+    "/api/v1/auth/register",
     "/api/v1/auth/forgot-password",
     "/api/v1/auth/reset-password",
+    "/api/v1/auth/verify-email",
+    "/api/v1/auth/verify-otp",
+    "/api/v1/auth/resend-otp",
+    "/api/v1/auth/resend-verification",
 }
 
 
@@ -75,7 +87,11 @@ class RateLimitMiddleware(BaseHTTPMiddleware):
             )
 
         response = await call_next(request)
-        if is_auth and response.status_code < 400:
+        if (
+            is_auth
+            and path in AUTH_CREDENTIAL_PATHS
+            and response.status_code < 400
+        ):
             self._decrement(bucket, client)
         for key, value in headers.items():
             response.headers[key] = value

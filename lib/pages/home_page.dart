@@ -155,7 +155,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(height: 14),
                   SizedBox(
-                    height: 384,
+                    height: 288,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: featured.length.clamp(0, 5),
@@ -226,7 +226,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                   const SizedBox(height: 14),
                   SizedBox(
-                    height: 148,
+                    height: 118,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: offers.length,
@@ -360,7 +360,7 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 14),
             SizedBox(
-              height: 148,
+              height: 118,
               child: ListView.separated(
                 scrollDirection: Axis.horizontal,
                 itemCount: salons.length,

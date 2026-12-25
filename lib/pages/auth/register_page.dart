@@ -10,26 +10,16 @@ import '../../state/app_state.dart';
 import '../coiffeur_page.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/city_picker.dart';
-import '../main_shell.dart';
 import '../owner_location_page.dart';
 import 'auth_scaffold.dart';
 import 'verify_email_page.dart';
 
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({
-    super.key,
-    this.initialRole,
-    this.planCode,
-    this.planLabel,
-  });
+  const RegisterPage({super.key, this.initialRole});
 
   /// When set, the role picker is skipped and the matching form is shown
   /// directly (separate client / professional registration flows).
   final UserRole? initialRole;
-
-  /// Plan chosen on the public plan screen before professional sign-up.
-  final String? planCode;
-  final String? planLabel;
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -165,21 +155,20 @@ class _RegisterPageState extends State<RegisterPage> {
         role: _role!,
         channel: _channel,
         phone: (phoneChannel || _isProvider) ? _phone.text.trim() : null,
-        planCode: _isProvider ? widget.planCode : null,
         professionalRegistration: _isProvider
             ? ProfessionalRegistration(
                 businessName: _businessName.text.trim(),
                 city: _city.text.trim(),
                 address: _address.text.trim(),
                 categories: _categories.toList(),
-                specialties: [
+                specialties: {
                   ..._specialties,
                   if (_categories.contains('other'))
                     ..._otherSpecialties.text
                         .split(',')
                         .map((service) => service.trim())
                         .where((service) => service.isNotEmpty),
-                ].toSet().toList(),
+                }.toList(),
                 description: _description.text.trim(),
                 logoUrl: _logoUrl.text.trim(),
                 latitude: _location?.latitude,
@@ -190,15 +179,18 @@ class _RegisterPageState extends State<RegisterPage> {
       if (!mounted) return;
       if (pending.verifiedUser != null) {
         // Verification disabled server-side: the session is already active.
-        // A new professional lands on the dashboard so the chosen plan and
-        // its features are visible immediately.
-        Navigator.of(context).pushAndRemoveUntil(
-          MaterialPageRoute<void>(
-            builder: (_) =>
-                _isProvider ? const CoiffeurPage() : const MainShell(),
-          ),
-          (_) => false,
-        );
+        // Keep the AuthGate root route underneath (it now renders the signed-in
+        // app) so sign-out and session expiry keep working.
+        if (_isProvider) {
+          // A new professional lands on the dashboard so the chosen plan and
+          // its features are visible immediately.
+          Navigator.of(context).pushAndRemoveUntil(
+            MaterialPageRoute<void>(builder: (_) => const CoiffeurPage()),
+            (route) => route.isFirst,
+          );
+        } else {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+        }
         return;
       }
       Navigator.of(context).pushReplacement(
@@ -259,44 +251,16 @@ class _RegisterPageState extends State<RegisterPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _RegistrationProgress(step: progressStep, total: progressTotal),
-          if (_isProvider && widget.planLabel != null) ...[
-            const SizedBox(height: 14),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              decoration: BoxDecoration(
-                color: palette.goldDeep.withValues(alpha: 0.09),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: palette.goldDeep.withValues(alpha: 0.3),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.workspace_premium_outlined,
-                    size: 18,
-                    color: palette.goldDeep,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      widget.planLabel!,
-                      style: TextStyle(
-                        color: palette.ink,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
           const SizedBox(height: 24),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
             switchInCurve: Curves.easeOutCubic,
             switchOutCurve: Curves.easeInCubic,
+            // Only keep the current step mounted: retaining the outgoing step
+            // during the fade would duplicate the Form GlobalKey when the user
+            // goes back and forward within 260 ms.
+            layoutBuilder: (currentChild, previousChildren) =>
+                currentChild ?? const SizedBox.shrink(),
             child: switch (_step) {
               0 => _buildAccountTypeStep(palette),
               1 => _buildActivityStep(palette),
@@ -950,7 +914,7 @@ const _activityOptions = <_ActivityOption>[
     title: 'Autres services',
     description: 'Ajoutez toute autre prestation à votre activité.',
     icon: Icons.add_circle_outline_rounded,
-    specialties: const [],
+    specialties: [],
   ),
 ];
 

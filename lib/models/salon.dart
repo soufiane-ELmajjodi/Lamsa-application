@@ -112,10 +112,119 @@ class OpeningHour {
 
   String get hoursLabel {
     if (isClosed) return 'Fermé';
+    if (opensAtMinutes <= 0 && closesAtMinutes >= 24 * 60) return '24h/24';
     String hhmm(int minutes) =>
         '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
     return '${hhmm(opensAtMinutes)} – ${hhmm(closesAtMinutes)}';
   }
+}
+
+/// Active promotion published by a salon, shown to clients while booking.
+class SalonPromotion {
+  const SalonPromotion({
+    required this.id,
+    required this.title,
+    required this.discountType,
+    required this.value,
+    this.description,
+    this.serviceId,
+    this.kind = 'PROMOTION',
+    this.startsAt,
+    this.endsAt,
+  });
+
+  factory SalonPromotion.fromJson(Map<String, dynamic> json) {
+    final value = json['value'];
+    return SalonPromotion(
+      id: json['id'] as String? ?? '',
+      serviceId: json['serviceId'] as String?,
+      title: json['title'] as String? ?? '',
+      description: json['description'] as String?,
+      kind: json['kind'] as String? ?? 'PROMOTION',
+      discountType: json['discountType'] as String? ?? 'PERCENT',
+      value: switch (value) {
+        final num number => number.toDouble(),
+        final String text => double.tryParse(text) ?? 0,
+        _ => 0,
+      },
+      startsAt: DateTime.tryParse(json['startsAt'] as String? ?? ''),
+      endsAt: DateTime.tryParse(json['endsAt'] as String? ?? ''),
+    );
+  }
+
+  final String id;
+
+  /// Null when the offer covers the whole salon.
+  final String? serviceId;
+  final String title;
+  final String? description;
+  final String kind;
+
+  /// `PERCENT` or `FIXED`.
+  final String discountType;
+  final double value;
+  final DateTime? startsAt;
+  final DateTime? endsAt;
+
+  bool get isPercent => discountType.toUpperCase() == 'PERCENT';
+
+  bool appliesTo(String id) => serviceId == null || serviceId == id;
+
+  bool isRunningAt(DateTime moment) {
+    final at = moment.toUtc();
+    if (startsAt != null && startsAt!.toUtc().isAfter(at)) return false;
+    if (endsAt != null && !endsAt!.toUtc().isAfter(at)) return false;
+    return true;
+  }
+
+  /// Discount amount for [price], mirroring the server-side rounding.
+  double discountFor(double price) {
+    final raw = isPercent ? price * value / 100 : value;
+    final capped = raw > price ? price : raw;
+    return (capped * 100).round() / 100;
+  }
+
+  double priceFor(double price) {
+    final result = price - discountFor(price);
+    return result < 0 ? 0 : (result * 100).round() / 100;
+  }
+
+  /// Short label such as `-12 %` or `-20 DH`.
+  String get valueLabel {
+    final rounded = value == value.roundToDouble()
+        ? value.round().toString()
+        : value.toStringAsFixed(2);
+    return isPercent ? '-$rounded %' : '-$rounded DH';
+  }
+}
+
+/// Best running promotion for one service, using the same tie-break as the
+/// API: the largest discount wins, and a service-specific offer wins ties
+/// over a salon-wide offer.
+SalonPromotion? bestPromotionFor(
+  List<SalonPromotion> promotions,
+  String serviceId,
+  double price, {
+  DateTime? at,
+}) {
+  final moment = (at ?? DateTime.now()).toUtc();
+  SalonPromotion? best;
+  var bestAmount = 0.0;
+  for (final promotion in promotions) {
+    if (!promotion.appliesTo(serviceId)) continue;
+    if (!promotion.isRunningAt(moment)) continue;
+    final amount = promotion.discountFor(price);
+    if (amount > bestAmount ||
+        (amount == bestAmount &&
+            best != null &&
+            best.serviceId == null &&
+            promotion.serviceId != null)) {
+      best = promotion;
+      bestAmount = amount;
+    }
+  }
+  if (best == null || bestAmount <= 0) return null;
+  return best;
 }
 
 class Salon {
@@ -150,6 +259,7 @@ class Salon {
     this.googleRating,
     this.googleRatingCount = 0,
     this.businessCategories = const [],
+    this.promotions = const [],
   });
 
   final String id;
@@ -191,6 +301,9 @@ class Salon {
   final double? googleRating;
   final int googleRatingCount;
   final List<String> businessCategories;
+
+  /// Running promotions returned by the salon detail endpoint.
+  final List<SalonPromotion> promotions;
 
   bool get isActive => status == 'APPROVED';
 
@@ -252,6 +365,7 @@ class Salon {
     double? rating,
     int? reviewCount,
     double? minPriceOverride,
+    List<SalonPromotion>? promotions,
   }) {
     return Salon(
       id: id,
@@ -278,12 +392,13 @@ class Salon {
       status: status,
       audience: audience,
       isFavorite: isFavorite ?? this.isFavorite,
-      minPriceOverride: minPriceOverride,
+      minPriceOverride: minPriceOverride ?? this.minPriceOverride,
       source: source,
       googleMapsUrl: googleMapsUrl,
       googleRating: googleRating,
       googleRatingCount: googleRatingCount,
       businessCategories: businessCategories,
+      promotions: promotions ?? this.promotions,
     );
   }
 }

@@ -5,7 +5,6 @@ import '../services/api_client.dart';
 import '../services/owner_tools_service.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
-import '../widgets/feature_locked.dart';
 import '../widgets/section_header.dart';
 
 /// BUSINESS: organise services into departments.
@@ -38,6 +37,7 @@ class _OwnerDepartmentsPageState extends State<OwnerDepartmentsPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -55,7 +55,6 @@ class _OwnerDepartmentsPageState extends State<OwnerDepartmentsPage> {
         _loading = false;
         _error = error.message;
       });
-      await showUpgradeForError(context, error, onUpgraded: _load);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -159,11 +158,13 @@ class _OwnerDepartmentsPageState extends State<OwnerDepartmentsPage> {
                             Navigator.of(dialogContext).pop(true);
                           }
                         } on ApiException catch (error) {
+                          if (!dialogContext.mounted) return;
                           setDialogState(() {
                             saving = false;
                             localError = error.message;
                           });
                         } catch (_) {
+                          if (!dialogContext.mounted) return;
                           setDialogState(() {
                             saving = false;
                             localError = 'Enregistrement impossible.';
@@ -176,9 +177,9 @@ class _OwnerDepartmentsPageState extends State<OwnerDepartmentsPage> {
           ),
         ),
       );
-      if (saved == true) {
+      if (saved == true && mounted) {
         await _load();
-        _show('Département enregistré.');
+        if (mounted) _show('Département enregistré.');
       }
     } finally {
       // Leave controllers to GC while the dialog closes.
@@ -208,8 +209,9 @@ class _OwnerDepartmentsPageState extends State<OwnerDepartmentsPage> {
     if (confirmed != true) return;
     try {
       await _tools.deleteDepartment(department.id);
+      if (!mounted) return;
       await _load();
-      _show('Département supprimé.');
+      if (mounted) _show('Département supprimé.');
     } on ApiException catch (error) {
       _show(error.message);
     }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart' hide Text;
 
 import '../../services/api_client.dart';
 import '../../state/app_state.dart';
+import '../../state/navigation.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_logo.dart';
 import '../employee_space_page.dart';
@@ -27,7 +28,11 @@ class _AuthGateState extends State<AuthGate> {
     super.initState();
     appState.ensureSessionRestored();
     _sessionSubscription = apiClient.sessionExpired.listen((_) {
-      if (mounted) unawaited(appState.signOut());
+      if (!mounted) return;
+      // Unwind any pushed page (salon detail, chat, settings…) so the user
+      // actually sees the sign-in screen instead of the stale page.
+      appNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      unawaited(appState.signOut());
     });
   }
 

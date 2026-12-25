@@ -57,6 +57,28 @@ async def view_story(
     )
 
 
+@router.post("/stories/{story_id}/like")
+async def like_story(
+    story_id: Annotated[str, Path(min_length=1)],
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return data_response(
+        await feed_service.set_story_like(db, user, story_id, True)
+    )
+
+
+@router.delete("/stories/{story_id}/like")
+async def unlike_story(
+    story_id: Annotated[str, Path(min_length=1)],
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return data_response(
+        await feed_service.set_story_like(db, user, story_id, False)
+    )
+
+
 @router.post("/{post_id}/like")
 async def like_post(
     post_id: Annotated[str, Path(min_length=1)],
@@ -157,6 +179,17 @@ async def my_stories(
 ) -> dict:
     return data_response(
         await feed_service.list_owner_stories(db, user, salonId)
+    )
+
+
+@owner_router.get("/stories/{story_id}/viewers")
+async def story_viewers(
+    story_id: Annotated[str, Path(min_length=1)],
+    user: User = Depends(owner_guard),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return data_response(
+        await feed_service.list_story_viewers(db, user, story_id)
     )
 
 

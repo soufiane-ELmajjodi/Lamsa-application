@@ -7,7 +7,8 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any, Optional
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -22,6 +23,7 @@ from ..models import (
     Role,
     Salon,
     Story,
+    StoryLike,
     StoryView,
     User,
 )
@@ -379,9 +381,12 @@ STORY_TTL_HOURS = 24
 
 
 def _story_json(story: Story, viewer_id: str) -> dict:
+    views = list(getattr(story, "views", []) or [])
+    likes = list(getattr(story, "likes", []) or [])
     viewed = story.authorId == viewer_id or any(
-        view.userId == viewer_id for view in story.views
+        view.userId == viewer_id for view in views
     )
+    liked = any(like.userId == viewer_id for like in likes)
     return {
         "id": story.id,
         "mediaUrl": story.mediaUrl,
@@ -391,11 +396,48 @@ def _story_json(story: Story, viewer_id: str) -> dict:
         "expiresAt": iso(story.expiresAt),
         "viewed": viewed,
         "isOwn": story.authorId == viewer_id,
-        "viewCount": len(story.views),
+        # Both counts are unique: StoryView/StoryLike have composite PKs.
+        "viewCount": len(views),
+        "likeCount": len(likes),
+        "liked": liked,
     }
 
 
+def _remove_story_file(url: str) -> None:
+    if not url.startswith("/uploads/stories/"):
+        return
+    path = (settings.upload_path / url[len("/uploads/") :]).resolve()
+    if settings.upload_path in path.parents:
+        try:
+            path.unlink()
+        except OSError:
+            pass
+
+
+async def expire_stories(db: AsyncSession) -> int:
+    """Deactivate stories older than 24h and remove their media files."""
+    now = now_utc()
+    expired = (
+        await db.scalars(
+            select(Story).where(
+                Story.isActive.is_(True),
+                Story.expiresAt <= now,
+            )
+        )
+    ).all()
+    if not expired:
+        return 0
+    urls = [story.mediaUrl for story in expired]
+    for story in expired:
+        story.isActive = False
+    await db.commit()
+    for url in urls:
+        _remove_story_file(url)
+    return len(expired)
+
+
 async def list_story_groups(db: AsyncSession, viewer_id: str) -> list[dict]:
+    await expire_stories(db)
     now = now_utc()
     rows = (
         await db.scalars(
@@ -405,12 +447,16 @@ async def list_story_groups(db: AsyncSession, viewer_id: str) -> list[dict]:
                 selectinload(Story.salon).selectinload(Salon.city),
                 selectinload(Story.author),
                 selectinload(Story.views),
+                selectinload(Story.likes),
             )
             .where(
                 Story.isActive.is_(True),
                 Story.expiresAt > now,
+                # Public conditions are a set of ANDed predicates: combine
+                # them first, then OR with "own salon" (never spread them
+                # directly into or_ — that would drop the approval check).
                 or_(
-                    *public_salon_conditions(),
+                    and_(*public_salon_conditions()),
                     Salon.ownerId == viewer_id,
                 ),
             )
@@ -476,6 +522,93 @@ async def list_story_groups(db: AsyncSession, viewer_id: str) -> list[dict]:
 
 async def mark_story_viewed(db: AsyncSession, viewer_id: str, story_id: str) -> dict:
     story = await db.scalar(
+        select(Story)
+        .join(Salon, Salon.id == Story.salonId)
+        .where(
+            Story.id == story_id,
+            Story.isActive.is_(True),
+            Story.expiresAt > now_utc(),
+            or_(
+                and_(*public_salon_conditions()),
+                Salon.ownerId == viewer_id,
+            ),
+        )
+    )
+    if story is None:
+        raise not_found("Story introuvable.")
+    existing = await db.get(StoryView, (viewer_id, story.id))
+    if existing is None and story.authorId != viewer_id:
+        db.add(StoryView(userId=viewer_id, storyId=story.id))
+        try:
+            await db.commit()
+        except IntegrityError:
+            # Concurrent view request already recorded it.
+            await db.rollback()
+    view_count = (
+        await db.scalar(
+            select(func.count())
+            .select_from(StoryView)
+            .where(StoryView.storyId == story.id)
+        )
+        or 0
+    )
+    return {
+        "storyId": story.id,
+        "viewed": True,
+        "viewCount": int(view_count),
+    }
+
+
+async def set_story_like(
+    db: AsyncSession, user: User, story_id: str, liked: bool
+) -> dict:
+    await expire_stories(db)
+    story = await db.scalar(
+        select(Story)
+        .join(Salon, Salon.id == Story.salonId)
+        .where(
+            Story.id == story_id,
+            Story.isActive.is_(True),
+            Story.expiresAt > now_utc(),
+            or_(
+                and_(*public_salon_conditions()),
+                Salon.ownerId == user.id,
+            ),
+        )
+        .with_for_update(of=Story)
+    )
+    if story is None:
+        raise not_found("Story introuvable.")
+    existing = await db.get(StoryLike, (user.id, story.id))
+    if liked and existing is None:
+        db.add(StoryLike(userId=user.id, storyId=story.id))
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+    elif not liked and existing is not None:
+        await db.delete(existing)
+        await db.commit()
+    like_count = (
+        await db.scalar(
+            select(func.count())
+            .select_from(StoryLike)
+            .where(StoryLike.storyId == story.id)
+        )
+        or 0
+    )
+    return {
+        "storyId": story.id,
+        "liked": liked,
+        "likeCount": int(like_count),
+    }
+
+
+async def list_story_viewers(
+    db: AsyncSession, user: User, story_id: str
+) -> dict:
+    """Unique viewer list for a salon's own story (owner/admin only)."""
+    story = await db.scalar(
         select(Story).where(
             Story.id == story_id,
             Story.isActive.is_(True),
@@ -484,11 +617,39 @@ async def mark_story_viewed(db: AsyncSession, viewer_id: str, story_id: str) -> 
     )
     if story is None:
         raise not_found("Story introuvable.")
-    existing = await db.get(StoryView, (viewer_id, story.id))
-    if existing is None and story.authorId != viewer_id:
-        db.add(StoryView(userId=viewer_id, storyId=story.id))
-        await db.commit()
-    return {"storyId": story.id, "viewed": True}
+    await _assert_post_owner(db, user, story.salonId)
+    rows = (
+        await db.execute(
+            select(StoryView, User)
+            .join(User, User.id == StoryView.userId)
+            .where(StoryView.storyId == story.id)
+            .order_by(StoryView.viewedAt.desc())
+        )
+    ).all()
+    like_count = (
+        await db.scalar(
+            select(func.count())
+            .select_from(StoryLike)
+            .where(StoryLike.storyId == story.id)
+        )
+        or 0
+    )
+    return {
+        "storyId": story.id,
+        "viewCount": len(rows),
+        "likeCount": int(like_count),
+        "viewers": [
+            {
+                "user": {
+                    "id": viewer.id,
+                    "fullName": viewer.fullName,
+                    "avatarUrl": viewer.avatarUrl,
+                },
+                "viewedAt": iso(view.viewedAt),
+            }
+            for view, viewer in rows
+        ],
+    }
 
 
 async def create_story(
@@ -539,6 +700,7 @@ async def create_story(
             selectinload(Story.salon).selectinload(Salon.city),
             selectinload(Story.author),
             selectinload(Story.views),
+            selectinload(Story.likes),
         )
         .where(Story.id == story.id)
     )
@@ -546,6 +708,7 @@ async def create_story(
 
 
 async def list_owner_stories(db: AsyncSession, user: User, salon_id: str) -> list[dict]:
+    await expire_stories(db)
     salon = await _assert_post_owner(db, user, salon_id)
     rows = (
         await db.scalars(
@@ -554,6 +717,7 @@ async def list_owner_stories(db: AsyncSession, user: User, salon_id: str) -> lis
                 selectinload(Story.salon).selectinload(Salon.city),
                 selectinload(Story.author),
                 selectinload(Story.views),
+                selectinload(Story.likes),
             )
             .where(
                 Story.salonId == salon.id,
@@ -576,10 +740,4 @@ async def delete_story(db: AsyncSession, user: User, story_id: str) -> None:
     url = story.mediaUrl
     await db.delete(story)
     await db.commit()
-    if url.startswith("/uploads/stories/"):
-        path = (settings.upload_path / url[len("/uploads/") :]).resolve()
-        if settings.upload_path in path.parents:
-            try:
-                path.unlink()
-            except OSError:
-                pass
+    _remove_story_file(url)

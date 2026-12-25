@@ -8,7 +8,6 @@ import '../services/api_client.dart';
 import '../services/feed_service.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
-import 'subscription_page.dart';
 
 /// Instagram-style story composer: photo or short video, alive for 24 hours.
 class StoryComposerPage extends StatefulWidget {
@@ -16,13 +15,11 @@ class StoryComposerPage extends StatefulWidget {
     super.key,
     required this.salonId,
     required this.salonName,
-    this.videoAllowed = true,
     this.service,
   });
 
   final String salonId;
   final String salonName;
-  final bool videoAllowed;
   final FeedService? service;
 
   @override
@@ -45,10 +42,6 @@ class _StoryComposerPageState extends State<StoryComposerPage> {
   }
 
   Future<void> _pick({required bool video}) async {
-    if (video && !widget.videoAllowed) {
-      _showVideoLocked();
-      return;
-    }
     final picker = ImagePicker();
     final XFile? file;
     try {
@@ -94,10 +87,6 @@ class _StoryComposerPageState extends State<StoryComposerPage> {
       _show('Choisissez une photo ou une vidéo.');
       return;
     }
-    if (_isVideo && !widget.videoAllowed) {
-      _showVideoLocked();
-      return;
-    }
     if (_publishing) return;
     setState(() => _publishing = true);
     try {
@@ -115,34 +104,6 @@ class _StoryComposerPageState extends State<StoryComposerPage> {
       _show('Publication de la story impossible.');
     } finally {
       if (mounted) setState(() => _publishing = false);
-    }
-  }
-
-  Future<void> _showVideoLocked() async {
-    final open = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Story vidéo'),
-        content: const Text(
-          'Les stories vidéo font partie de la formule PRO. '
-          'Vous pouvez publier une story photo avec votre formule actuelle.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Plus tard'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Voir les offres'),
-          ),
-        ],
-      ),
-    );
-    if (open == true && mounted) {
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionPage()));
     }
   }
 
@@ -272,23 +233,14 @@ class _StoryComposerPageState extends State<StoryComposerPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _publishing
-                          ? null
-                          : widget.videoAllowed
-                          ? () => _pick(video: true)
-                          : _showVideoLocked,
+                      onPressed: _publishing ? null : () => _pick(video: true),
                       style: OutlinedButton.styleFrom(
                         foregroundColor: Colors.white,
                         side: BorderSide(
                           color: Colors.white.withValues(alpha: 0.25),
                         ),
                       ),
-                      icon: Icon(
-                        widget.videoAllowed
-                            ? Icons.videocam_outlined
-                            : Icons.lock_outline_rounded,
-                        size: 18,
-                      ),
+                      icon: const Icon(Icons.videocam_outlined, size: 18),
                       label: const Text('Vidéo'),
                     ),
                   ),

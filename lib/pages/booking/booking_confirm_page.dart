@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material;
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -6,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../l10n/app_text.dart';
 
 import '../../models/booking.dart';
+import '../../models/salon.dart';
 import '../../services/api_client.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_layout.dart';
@@ -42,8 +44,19 @@ class _BookingConfirmPageState extends State<BookingConfirmPage> {
         startAtIso: startAt,
       );
       if (!mounted) return;
+      final promotion = bestPromotionFor(
+        draft.salon.promotions,
+        draft.service!.id,
+        draft.service!.price,
+        at: _appointmentMoment(draft),
+      );
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(builder: (_) => BookingSuccessPage(booking: booking)),
+        MaterialPageRoute(
+          builder: (_) => BookingSuccessPage(
+            booking: booking,
+            promotionTitle: promotion?.title,
+          ),
+        ),
       );
     } on ApiException catch (error) {
       _showError(error.message);
@@ -52,6 +65,27 @@ class _BookingConfirmPageState extends State<BookingConfirmPage> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
+  }
+
+  /// Promotion timing is evaluated at the appointment start, like the API.
+  static DateTime _appointmentMoment(BookingDraft draft) {
+    final startAt = draft.startAtIso;
+    if (startAt != null) {
+      final parsed = DateTime.tryParse(startAt);
+      if (parsed != null) return parsed.toUtc();
+    }
+    final date = draft.date;
+    final time = draft.time;
+    if (date != null && time != null) {
+      return DateTime(
+        date.year,
+        date.month,
+        date.day,
+        time.hour,
+        time.minute,
+      ).toUtc();
+    }
+    return DateTime.now().toUtc();
   }
 
   void _showError(String message) {
@@ -82,6 +116,14 @@ class _BookingConfirmPageState extends State<BookingConfirmPage> {
     final text = Theme.of(context).textTheme;
     final draft = widget.draft;
     final service = draft.service!;
+    final promotion = bestPromotionFor(
+      draft.salon.promotions,
+      service.id,
+      service.price,
+      at: _appointmentMoment(draft),
+    );
+    final discount = promotion?.discountFor(service.price) ?? 0;
+    final total = promotion?.priceFor(service.price) ?? service.price;
 
     return Scaffold(
       body: SafeArea(
@@ -191,6 +233,81 @@ class _BookingConfirmPageState extends State<BookingConfirmPage> {
                             label: 'Durée',
                             value: Formatters.duration(service.durationMin),
                           ),
+                          if (promotion != null) ...[
+                            _SummaryRow(
+                              label: 'Prix initial',
+                              value: Formatters.price(service.price),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: palette.gold.withValues(
+                                  alpha: palette.isDark ? 0.16 : 0.10,
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: palette.gold.withValues(alpha: 0.34),
+                                ),
+                              ),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Icon(
+                                    Icons.local_offer_rounded,
+                                    color: palette.goldDeep,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          'Promotion appliquée',
+                                          style: text.labelSmall?.copyWith(
+                                            color: palette.goldDeep,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.8,
+                                          ),
+                                        ),
+                                        const SizedBox(height: 2),
+                                        material.Text(
+                                          promotion.title,
+                                          style: text.labelLarge?.copyWith(
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      Text(
+                                        '-${Formatters.price(discount)}',
+                                        style: text.labelLarge?.copyWith(
+                                          color: palette.goldDeep,
+                                          fontSize: 12.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                                      Text(
+                                        promotion.valueLabel,
+                                        style: text.bodySmall?.copyWith(
+                                          color: palette.muted,
+                                          fontSize: 10,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                           const Divider(height: 26),
                           Row(
                             children: [
@@ -199,10 +316,24 @@ class _BookingConfirmPageState extends State<BookingConfirmPage> {
                                 style: text.labelLarge?.copyWith(fontSize: 13),
                               ),
                               const Spacer(),
+                              if (promotion != null) ...[
+                                Text(
+                                  Formatters.price(service.price),
+                                  style: text.bodySmall?.copyWith(
+                                    color: palette.muted,
+                                    fontSize: 12.5,
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
                               Text(
-                                Formatters.price(service.price),
+                                Formatters.price(total),
                                 style: text.headlineSmall?.copyWith(
                                   fontSize: 25,
+                                  color: promotion != null
+                                      ? palette.goldDeep
+                                      : null,
                                 ),
                               ),
                             ],
@@ -354,7 +485,7 @@ class _BookingConfirmPageState extends State<BookingConfirmPage> {
                             color: palette.onAction,
                           ),
                         )
-                      : Text('Confirmer — ${Formatters.price(service.price)}'),
+                      : Text('Confirmer — ${Formatters.price(total)}'),
                 ),
               ),
             ),

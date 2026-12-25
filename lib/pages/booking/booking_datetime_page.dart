@@ -206,14 +206,27 @@ class _BookingDateTimePageState extends State<BookingDateTimePage> {
   }
 
   Widget _timeContent(AppPalette palette, TextTheme text) {
+    // Explicit keys are required by AnimatedSwitcher: its default transition
+    // keys each FadeTransition from the child's key, so unkeyed states would
+    // share one key and collide when the state changes twice quickly
+    // (e.g. date prompt -> loading -> slots/error).
     if (_date == null) {
-      return _DatePrompt(palette: palette, text: text);
+      return _DatePrompt(
+        key: const ValueKey('date-prompt'),
+        palette: palette,
+        text: text,
+      );
     }
     if (_loadingSlots) {
-      return _SlotsLoading(palette: palette, text: text);
+      return _SlotsLoading(
+        key: const ValueKey('slots-loading'),
+        palette: palette,
+        text: text,
+      );
     }
     if (_slotsError != null) {
       return _SlotsError(
+        key: const ValueKey('slots-error'),
         palette: palette,
         text: text,
         message: _slotsError!,
@@ -221,7 +234,11 @@ class _BookingDateTimePageState extends State<BookingDateTimePage> {
       );
     }
     if (_slots.isEmpty) {
-      return _NoSlots(palette: palette, text: text);
+      return _NoSlots(
+        key: const ValueKey('slots-empty'),
+        palette: palette,
+        text: text,
+      );
     }
     final groups = _groupSlots();
     return Column(
@@ -587,7 +604,7 @@ class _SlotChip extends StatelessWidget {
 }
 
 class _DatePrompt extends StatelessWidget {
-  const _DatePrompt({required this.palette, required this.text});
+  const _DatePrompt({super.key, required this.palette, required this.text});
 
   final AppPalette palette;
   final TextTheme text;
@@ -634,7 +651,7 @@ class _DatePrompt extends StatelessWidget {
 }
 
 class _SlotsLoading extends StatelessWidget {
-  const _SlotsLoading({required this.palette, required this.text});
+  const _SlotsLoading({super.key, required this.palette, required this.text});
 
   final AppPalette palette;
   final TextTheme text;
@@ -696,6 +713,7 @@ class _SlotsLoading extends StatelessWidget {
 
 class _SlotsError extends StatelessWidget {
   const _SlotsError({
+    super.key,
     required this.palette,
     required this.text,
     required this.message,
@@ -747,7 +765,7 @@ class _SlotsError extends StatelessWidget {
 }
 
 class _NoSlots extends StatelessWidget {
-  const _NoSlots({required this.palette, required this.text});
+  const _NoSlots({super.key, required this.palette, required this.text});
 
   final AppPalette palette;
   final TextTheme text;

@@ -11,8 +11,10 @@ import '../services/reviews_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import '../widgets/booking_chat_button.dart';
 import '../widgets/editorial_empty.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/page_back_button.dart';
 import '../widgets/service_category_icon.dart';
 import 'auth/login_page.dart';
 import 'salon_detail_page.dart';
@@ -331,6 +333,7 @@ class _BookingsPageState extends State<BookingsPage>
                               return _BookingCard(
                                 booking: booking,
                                 reviewed: _reviewed.contains(booking.id),
+                                showChat: user.role == UserRole.client,
                                 onCancel: () => _cancel(booking),
                                 onReview: () => _leaveReview(booking),
                                 onOpenSalon: () => _openSalon(booking),
@@ -481,6 +484,7 @@ class _BookingsHero extends StatelessWidget {
               children: [
                 Row(
                   children: [
+                    PageBackButton(color: heroInk),
                     Container(
                       width: 22,
                       height: 2,
@@ -655,6 +659,7 @@ class _BookingCard extends StatelessWidget {
   const _BookingCard({
     required this.booking,
     required this.reviewed,
+    required this.showChat,
     required this.onCancel,
     required this.onReview,
     required this.onOpenSalon,
@@ -662,6 +667,7 @@ class _BookingCard extends StatelessWidget {
 
   final Booking booking;
   final bool reviewed;
+  final bool showChat;
   final VoidCallback onCancel;
   final VoidCallback onReview;
   final VoidCallback onOpenSalon;
@@ -726,7 +732,11 @@ class _BookingCard extends StatelessWidget {
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 6),
+                              if (showChat) ...[
+                                BookingChatButton(booking: booking),
+                                const SizedBox(width: 6),
+                              ] else
+                                const SizedBox(width: 6),
                               _StatusPill(
                                 label: booking.status.label,
                                 color: statusColor,
@@ -783,12 +793,32 @@ class _BookingCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      Formatters.price(booking.price),
-                      style: text.titleSmall?.copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (booking.hasDiscount)
+                          Text(
+                            Formatters.price(
+                              booking.originalPrice ??
+                                  booking.price + booking.discountAmount,
+                            ),
+                            style: text.bodySmall?.copyWith(
+                              color: palette.muted,
+                              fontSize: 10,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        Text(
+                          Formatters.price(booking.price),
+                          style: text.titleSmall?.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: booking.hasDiscount
+                                ? palette.goldDeep
+                                : null,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),

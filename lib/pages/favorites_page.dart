@@ -1,34 +1,72 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/app_text.dart';
 
 import '../models/salon.dart';
+import '../services/api_client.dart';
 import '../state/app_state.dart';
+import '../state/favorites_inbox.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/editorial_empty.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/page_back_button.dart';
+import '../widgets/premium_glass.dart';
+import '../widgets/premium_profile_card.dart';
 import '../widgets/salon_image.dart';
 import 'auth/login_page.dart';
 import 'booking/booking_flow.dart';
 import 'salon_detail_page.dart';
 
 class FavoritesPage extends StatefulWidget {
-  const FavoritesPage({super.key, this.onExplore});
+  const FavoritesPage({
+    super.key,
+    this.onExplore,
+    this.active = true,
+    this.inbox,
+  });
 
   final VoidCallback? onExplore;
+
+  /// False while the page sits offstage inside the main shell tabs.
+  final bool active;
+
+  /// Injectable for tests; defaults to the global [favoritesInbox].
+  final FavoritesInbox? inbox;
 
   @override
   State<FavoritesPage> createState() => _FavoritesPageState();
 }
 
 class _FavoritesPageState extends State<FavoritesPage> {
+  late final FavoritesInbox _inbox = widget.inbox ?? favoritesInbox;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && appState.user != null) appState.loadFavorites();
+      if (!mounted || appState.user == null) return;
+      appState.loadFavorites();
+      if (widget.active) _markConsulted();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant FavoritesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && !oldWidget.active) {
+      appState.loadFavorites();
+      _markConsulted();
+    }
+  }
+
+  /// Viewing the favorites page clears the heart badge (history is kept).
+  Future<void> _markConsulted() async {
+    if (appState.user == null) return;
+    if (widget.inbox == null && !apiClient.isAuthenticated) return;
+    await _inbox.markSeen();
   }
 
   Future<void> _toggle(Salon salon) async {
@@ -81,7 +119,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                   ),
                 ),
                 onFavorite: () => _toggle(salon),
-                onBook: appState.canBook
+                onBook: appState.canBook && salon.isBookable
                     ? () => startBookingFlow(context, salon)
                     : null,
               );
@@ -121,10 +159,12 @@ class _FavoritesPageState extends State<FavoritesPage> {
                           ),
                           child: const Text('Se connecter'),
                         ),
-                        secondary: TextButton(
-                          onPressed: widget.onExplore,
-                          child: const Text('Explorer les salons'),
-                        ),
+                        secondary: widget.onExplore == null
+                            ? null
+                            : TextButton(
+                                onPressed: widget.onExplore,
+                                child: const Text('Explorer les salons'),
+                              ),
                       ),
                     )
                   else if (appState.isLoadingFavorites && favorites.isEmpty)
@@ -143,10 +183,12 @@ class _FavoritesPageState extends State<FavoritesPage> {
                         title: 'Aucun favori',
                         message:
                             'Ajoutez un salon avec le cœur pour le retrouver ici.',
-                        primary: FilledButton(
-                          onPressed: widget.onExplore,
-                          child: const Text('Explorer les salons'),
-                        ),
+                        primary: widget.onExplore == null
+                            ? null
+                            : FilledButton(
+                                onPressed: widget.onExplore,
+                                child: const Text('Explorer les salons'),
+                              ),
                       ),
                     )
                   else if (favorites.length == 1)
@@ -160,7 +202,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
                         ),
                         child: Center(
                           child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 300),
+                            constraints: const BoxConstraints(maxWidth: 240),
                             child: AspectRatio(
                               aspectRatio: 0.80,
                               child: buildTile(favorites.first.salon),
@@ -180,10 +222,10 @@ class _FavoritesPageState extends State<FavoritesPage> {
                       sliver: SliverGrid.builder(
                         gridDelegate:
                             const SliverGridDelegateWithMaxCrossAxisExtent(
-                              maxCrossAxisExtent: 250,
-                              mainAxisSpacing: 14,
-                              crossAxisSpacing: 14,
-                              childAspectRatio: 0.70,
+                              maxCrossAxisExtent: 200,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              childAspectRatio: 0.80,
                             ),
                         itemCount: favorites.length,
                         itemBuilder: (context, index) =>
@@ -229,6 +271,7 @@ class _FavoritesHeader extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            const PageBackButton(),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -286,31 +329,20 @@ class _FavoriteTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     final text = Theme.of(context).textTheme;
     final place = [
       if (salon.district.isNotEmpty) salon.district,
       if (salon.city.isNotEmpty) salon.city,
     ].join(', ');
     final price = salon.minPrice;
-    return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(22),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: palette.border),
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: palette.shadow,
-                blurRadius: 20,
-                offset: const Offset(0, 10),
-              ),
-            ],
-          ),
+    return PremiumGlassPanel(
+      radius: 20,
+      glow: 0.65,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -324,29 +356,26 @@ class _FavoriteTile extends StatelessWidget {
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [Colors.transparent, Color(0x88000000)],
-                          stops: [0.55, 1],
+                          colors: [Colors.transparent, Color(0x99000000)],
+                          stops: [0.5, 1],
                         ),
                       ),
                     ),
                     PositionedDirectional(
-                      top: 8,
-                      start: 8,
-                      child: _RatingPill(salon: salon, palette: palette),
+                      top: 7,
+                      start: 7,
+                      child: _RatingPill(salon: salon),
                     ),
                     PositionedDirectional(
-                      top: 8,
-                      end: 8,
-                      child: _FavoriteHeart(
-                        palette: palette,
-                        onTap: onFavorite,
-                      ),
+                      top: 7,
+                      end: 7,
+                      child: _FavoriteHeart(onTap: onFavorite),
                     ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -355,8 +384,11 @@ class _FavoriteTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: text.titleSmall?.copyWith(
-                        fontSize: 13.5,
+                        color: Colors.white,
+                        fontSize: 12.5,
                         fontWeight: FontWeight.w800,
+                        letterSpacing: -0.1,
+                        height: 1.15,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -365,47 +397,62 @@ class _FavoriteTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: text.bodySmall?.copyWith(
-                        color: palette.muted,
-                        fontSize: 10.5,
+                        color: Colors.white.withValues(alpha: 0.62),
+                        fontSize: 9.5,
+                        height: 1.2,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 7),
                     Row(
                       children: [
-                        Icon(
-                          Icons.star_rounded,
-                          color: palette.accent,
-                          size: 13,
-                        ),
-                        const SizedBox(width: 3),
-                        Text(
-                          salon.rating.toStringAsFixed(1),
-                          style: TextStyle(
-                            color: palette.ink,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
+                        Expanded(
+                          child: Row(
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                color: PremiumColors.gold,
+                                size: 12,
+                              ),
+                              const SizedBox(width: 2),
+                              Text(
+                                salon.rating.toStringAsFixed(1),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              if (salon.reviewCount > 0)
+                                Flexible(
+                                  child: Text(
+                                    ' (${salon.reviewCount})',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.55,
+                                      ),
+                                      fontSize: 9,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
-                        if (salon.reviewCount > 0)
-                          Text(
-                            ' (${salon.reviewCount})',
-                            style: TextStyle(
-                              color: palette.muted,
-                              fontSize: 9.5,
-                            ),
-                          ),
-                        const Spacer(),
-                        if (price != null)
+                        if (price != null) ...[
+                          const SizedBox(width: 4),
                           Text(
                             Formatters.price(price),
-                            style: TextStyle(
-                              color: palette.inkSoft,
-                              fontSize: 10,
+                            maxLines: 1,
+                            style: const TextStyle(
+                              color: PremiumColors.goldLight,
+                              fontSize: 9.5,
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                        const SizedBox(width: 6),
-                        _BookDot(palette: palette, onTap: onBook),
+                        ],
+                        const SizedBox(width: 5),
+                        _BookDot(onTap: onBook),
                       ],
                     ),
                   ],
@@ -420,35 +467,34 @@ class _FavoriteTile extends StatelessWidget {
 }
 
 class _RatingPill extends StatelessWidget {
-  const _RatingPill({required this.salon, required this.palette});
+  const _RatingPill({required this.salon});
 
   final Salon salon;
-  final AppPalette palette;
 
   @override
   Widget build(BuildContext context) {
     final hasReviews = salon.reviewCount > 0;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3.5),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.38),
+        color: Colors.black.withValues(alpha: 0.42),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white24),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           Icon(
             hasReviews ? Icons.star_rounded : Icons.auto_awesome_rounded,
-            color: palette.accent,
-            size: 12,
+            color: PremiumColors.gold,
+            size: 11,
           ),
-          const SizedBox(width: 3),
+          const SizedBox(width: 2),
           Text(
             hasReviews ? salon.rating.toStringAsFixed(1) : context.tr('Nouveau'),
             style: const TextStyle(
               color: Colors.white,
-              fontSize: 9.5,
+              fontSize: 9,
               fontWeight: FontWeight.w800,
             ),
           ),
@@ -459,9 +505,8 @@ class _RatingPill extends StatelessWidget {
 }
 
 class _FavoriteHeart extends StatelessWidget {
-  const _FavoriteHeart({required this.palette, required this.onTap});
+  const _FavoriteHeart({required this.onTap});
 
-  final AppPalette palette;
   final VoidCallback onTap;
 
   @override
@@ -473,18 +518,18 @@ class _FavoriteHeart extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          width: 31,
-          height: 31,
+          width: 27,
+          height: 27,
           decoration: BoxDecoration(
-            color: Colors.black.withValues(alpha: 0.38),
+            color: Colors.black.withValues(alpha: 0.42),
             shape: BoxShape.circle,
-            border: Border.all(color: Colors.white24),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.22)),
           ),
           alignment: Alignment.center,
-          child: Icon(
+          child: const Icon(
             Icons.favorite_rounded,
-            color: palette.accent,
-            size: 16,
+            color: PremiumColors.gold,
+            size: 14,
           ),
         ),
       ),
@@ -493,18 +538,18 @@ class _FavoriteHeart extends StatelessWidget {
 }
 
 class _BookDot extends StatelessWidget {
-  const _BookDot({required this.palette, this.onTap});
+  const _BookDot({this.onTap});
 
-  final AppPalette palette;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
     if (onTap == null) {
       return Icon(
         Icons.arrow_forward_rounded,
-        color: palette.muted,
-        size: 15,
+        color: Colors.white.withValues(alpha: 0.62),
+        size: 14,
       );
     }
     return Semantics(
@@ -514,8 +559,8 @@ class _BookDot extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          width: 28,
-          height: 28,
+          width: 24,
+          height: 24,
           decoration: BoxDecoration(
             color: palette.accent,
             shape: BoxShape.circle,
@@ -524,7 +569,7 @@ class _BookDot extends StatelessWidget {
           child: Icon(
             Icons.event_available_rounded,
             color: palette.onAccent,
-            size: 14,
+            size: 12.5,
           ),
         ),
       ),

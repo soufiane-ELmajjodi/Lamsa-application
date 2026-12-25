@@ -103,3 +103,24 @@ def test_public_user_exposes_phone_verification():
     assert data["email"] is None
     assert data["phoneVerified"] is True
     assert data["emailVerified"] is False
+
+
+def test_password_over_72_bytes_is_rejected_not_a_500():
+    with pytest.raises(ValidationError):
+        ResetPasswordIn(
+            email="test@example.ma",
+            code="654321",
+            newPassword="a" * 72 + "1",
+        )
+
+
+def test_open_exception_hours_must_be_ordered():
+    from app.schemas.hours import ExceptionIn
+
+    with pytest.raises(ValidationError):
+        ExceptionIn(
+            date="2026-05-04",
+            isClosed=False,
+            opensAtMinutes=1200,
+            closesAtMinutes=600,
+        )

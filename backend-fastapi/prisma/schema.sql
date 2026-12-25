@@ -183,7 +183,8 @@ CREATE TABLE public."Notification" (
 CREATE TABLE public."Favorite" (
     "userId" text NOT NULL,
     "salonId" text NOT NULL,
-    "createdAt" timestamp(3) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL
+    "createdAt" timestamp(3) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    "seenAt" timestamp(3) with time zone
 );
 
 
@@ -1042,6 +1043,11 @@ CREATE TABLE "Message" (
     "conversationId" TEXT NOT NULL,
     "senderId" TEXT NOT NULL,
     "body" TEXT NOT NULL,
+    "attachmentUrl" TEXT,
+    "attachmentName" TEXT,
+    "attachmentType" TEXT,
+    "attachmentKind" TEXT,
+    "attachmentSize" INTEGER,
     "readAt" TIMESTAMP(3) WITH TIME ZONE,
     "createdAt" TIMESTAMP(3) WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
@@ -1318,6 +1324,15 @@ CREATE TABLE public."StoryView" (
     CONSTRAINT "StoryView_pkey" PRIMARY KEY ("userId", "storyId")
 );
 
+CREATE TABLE public."StoryLike" (
+    "userId" text NOT NULL,
+    "storyId" text NOT NULL,
+    "createdAt" timestamp(3) with time zone DEFAULT CURRENT_TIMESTAMP NOT NULL,
+    CONSTRAINT "StoryLike_pkey" PRIMARY KEY ("userId", "storyId")
+);
+
+CREATE INDEX "StoryLike_storyId_idx" ON public."StoryLike" USING btree ("storyId");
+
 ALTER TABLE ONLY public."Story"
     ADD CONSTRAINT "Story_salonId_fkey" FOREIGN KEY ("salonId") REFERENCES public."Salon"(id) ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE ONLY public."Story"
@@ -1326,3 +1341,7 @@ ALTER TABLE ONLY public."StoryView"
     ADD CONSTRAINT "StoryView_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON DELETE CASCADE ON UPDATE CASCADE;
 ALTER TABLE ONLY public."StoryView"
     ADD CONSTRAINT "StoryView_storyId_fkey" FOREIGN KEY ("storyId") REFERENCES public."Story"(id) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE ONLY public."StoryLike"
+    ADD CONSTRAINT "StoryLike_userId_fkey" FOREIGN KEY ("userId") REFERENCES public."User"(id) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE ONLY public."StoryLike"
+    ADD CONSTRAINT "StoryLike_storyId_fkey" FOREIGN KEY ("storyId") REFERENCES public."Story"(id) ON DELETE CASCADE ON UPDATE CASCADE;

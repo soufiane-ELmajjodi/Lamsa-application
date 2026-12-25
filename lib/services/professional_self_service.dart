@@ -112,7 +112,8 @@ class ApiProfessionalSelfService implements ProfessionalSelfService {
     final response = await _client.get(
       '/professional/bookings',
       auth: true,
-      query: {'status': ?status, 'limit': '100'},
+      // MyBookingsQuery caps limit at 50 (was 100 → 400 VALIDATION_ERROR).
+      query: {'status': ?status, 'limit': '50'},
     );
     final data = response['data'];
     return [

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import asynccontextmanager, suppress
 from datetime import datetime, timezone
 
 from fastapi import FastAPI, Request
@@ -11,7 +12,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from .config import settings
-from .db import ping_database
+from .db import SessionLocal, ping_database
 from .errors import install_error_handlers
 from .middleware import RateLimitMiddleware, SecurityHeadersMiddleware
 from .routers import admin as admin_router
@@ -33,11 +34,42 @@ from .routers import professionals as professionals_router
 from .routers import reviews as reviews_router
 from .routers import salons as salons_router
 from .routers import users as users_router
+from .services import feed as feed_service
 
 logging.basicConfig(
     level=getattr(logging, settings.LOG_LEVEL.upper(), logging.INFO),
     format="%(asctime)s %(levelname)s %(name)s %(message)s",
 )
+
+logger = logging.getLogger(__name__)
+STORY_EXPIRY_SWEEP_SECONDS = 300
+
+
+async def _story_expiry_loop() -> None:
+    """Periodically expire stories past their 24h lifetime."""
+    while True:
+        try:
+            async with SessionLocal() as db:
+                expired = await feed_service.expire_stories(db)
+            if expired:
+                logger.info("Expired %d stories", expired)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Story expiry sweep failed")
+        await asyncio.sleep(STORY_EXPIRY_SWEEP_SECONDS)
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    task = asyncio.create_task(_story_expiry_loop())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
 
 app = FastAPI(
     title="Lamsa API",
@@ -52,6 +84,7 @@ app = FastAPI(
     docs_url="/api/docs",
     redoc_url=None,
     openapi_url="/api/openapi.json",
+    lifespan=lifespan,
 )
 
 install_error_handlers(app)
@@ -70,17 +103,20 @@ app.add_middleware(SecurityHeadersMiddleware)
 
 _origins = settings.cors_origins
 _origin_regex = None
-if not _origins or "*" in _origins:
+_allow_all_origins = "*" in _origins
+if _allow_all_origins:
     _origin_regex = ".*"
 elif not settings.is_production:
     # Flutter web dev servers use a random localhost port on every run.
+    # An empty CORS_ORIGINS in production fails closed (no browser origins).
     _origin_regex = r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d+)?"
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=_origins if "*" not in _origins else ["*"],
+    allow_origins=["*"] if _allow_all_origins else _origins,
     allow_origin_regex=_origin_regex,
-    allow_credentials=True,
+    # Credentials cannot be combined with a wildcard origin.
+    allow_credentials=_origins != ["*"],
     allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
     max_age=600,

@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_application_1/models/subscription.dart';
 import 'package:flutter_application_1/models/user.dart';
 import 'package:flutter_application_1/pages/admin_subscriptions_page.dart';
-import 'package:flutter_application_1/pages/subscription_page.dart';
 import 'package:flutter_application_1/state/app_state.dart';
 
 import 'support/fakes.dart';
@@ -53,73 +52,6 @@ void main() {
     view.resetPhysicalSize();
     view.resetDevicePixelRatio();
     appState.signOut();
-  });
-
-  testWidgets('subscription page shows the trial, dates and all plans', (
-    tester,
-  ) async {
-    final service = FakeSubscriptionsService();
-    await tester.pumpWidget(_app(SubscriptionPage(service: service)));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Mon abonnement'), findsOneWidget);
-    expect(find.text('Pro'), findsWidgets);
-    expect(find.textContaining('5 jours restants'), findsWidgets);
-
-    final list = find.byType(Scrollable).first;
-    for (final finder in [
-      find.text('Choisir Basic'),
-      find.text('Votre offre actuelle'),
-    ]) {
-      await tester.scrollUntilVisible(finder, 300, scrollable: list);
-      await tester.pumpAndSettle();
-      expect(finder, findsOneWidget);
-    }
-    expect(find.text('Business', skipOffstage: false), findsNothing);
-  });
-
-  testWidgets('requesting a plan records a pending manual payment', (
-    tester,
-  ) async {
-    final service = FakeSubscriptionsService();
-    await tester.pumpWidget(_app(SubscriptionPage(service: service)));
-    await tester.pumpAndSettle();
-
-    final choose = find.text('Choisir Basic');
-    await tester.scrollUntilVisible(
-      choose,
-      300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(choose);
-    await tester.pumpAndSettle();
-
-    expect(find.text('Choisir Basic ?'), findsOneWidget);
-    expect(
-      find.textContaining('vérifié manuellement par l’équipe Lamsa'),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.text('Envoyer la demande'));
-    await tester.pumpAndSettle();
-
-    expect(service.lastRequestedPlanId, 'plan_basic');
-    expect(
-      find.text(
-        'Demande envoyée. En attente de validation par l’administration.',
-      ),
-      findsOneWidget,
-    );
-
-    await tester.scrollUntilVisible(
-      find.text('Demande en attente de validation'),
-      -300,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(find.text('Demande en attente de validation'), findsOneWidget);
-    expect(find.text('Demande en attente'), findsOneWidget);
   });
 
   testWidgets('admin console shows metrics and verifies a manual payment', (

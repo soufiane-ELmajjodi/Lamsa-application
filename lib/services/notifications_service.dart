@@ -60,6 +60,19 @@ class NotificationsService {
     return data is Map ? (data['unreadCount'] as num?)?.toInt() : null;
   }
 
+  /// Marks the consulted notifications read; returns the remaining server
+  /// unread count when available. Rows stay in the history.
+  Future<int?> markReadBatch(List<String> ids) async {
+    if (ids.isEmpty) return null;
+    final response = await _client.post(
+      '/notifications/read',
+      auth: true,
+      body: {'ids': ids},
+    );
+    final data = response['data'];
+    return data is Map ? (data['unreadCount'] as num?)?.toInt() : null;
+  }
+
   Future<void> markAllRead() async {
     await _client.post('/notifications/read-all', auth: true);
   }

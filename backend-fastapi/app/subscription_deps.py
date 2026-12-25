@@ -10,7 +10,6 @@ from .db import get_db
 from .deps import get_current_user
 from .errors import forbidden
 from .models import Professional, Role, Salon, User
-from .services import subscriptions as subscriptions_service
 
 
 async def active_professional(
@@ -36,17 +35,24 @@ def require_plan_feature(feature_key: str):
 async def active_employee(
     user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)
 ) -> User:
-    """Employee logins inherit their owner's BUSINESS subscription."""
+    """Employee logins inherit their owner's BUSINESS subscription.
+
+    Fails closed: a deactivated professional profile (or inactive owner) is
+    rejected even though the linked User account is still active.
+    """
     if user.role != Role.PROFESSIONAL:
         raise forbidden("Cet espace est réservé aux comptes employés.")
-    owner = await db.scalar(
-        select(User)
-        .join(Salon, Salon.ownerId == User.id)
-        .join(Professional, Professional.salonId == Salon.id)
-        .where(Professional.userId == user.id)
-    )
-    if owner is not None:
-        await subscriptions_service.require_feature(
-            db, owner, "employee_accounts"
+    row = (
+        await db.execute(
+            select(Professional.isActive, User)
+            .join(Salon, Salon.id == Professional.salonId)
+            .join(User, User.id == Salon.ownerId)
+            .where(Professional.userId == user.id)
         )
+    ).first()
+    if row is None or not row[0]:
+        raise forbidden("Ce compte employé est désactivé.")
+    owner = row[1]
+    if not owner.isActive:
+        raise forbidden("Ce compte employé est désactivé.")
     return user

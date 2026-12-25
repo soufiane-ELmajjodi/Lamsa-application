@@ -94,57 +94,27 @@ def test_require_feature_rejects_non_professionals():
     asyncio.run(attempt())
 
 
-def test_require_feature_requires_a_subscription(monkeypatch):
+def test_professional_features_are_free_without_any_subscription():
     async def missing(_db, _user_id):
         return None
 
-    monkeypatch.setattr(svc, "get_subscription", missing)
+    original = svc.get_subscription
+    svc.get_subscription = missing
+    try:
+        async def run():
+            for role in (Role.SALON_OWNER, Role.PROFESSIONAL, Role.ADMIN):
+                await svc.require_active_subscription(None, _user(role))
+                await svc.require_feature(None, _user(role), "staff_management")
+                assert await svc.has_feature(None, _user(role), "departments")
+            client = _user(Role.CLIENT)
+            assert await svc.has_feature(None, client, "departments") is False
+            with pytest.raises(AppError) as error:
+                await svc.require_feature(None, client, "departments")
+            assert error.value.status == 403
 
-    async def attempt():
-        with pytest.raises(AppError) as error:
-            await svc.require_feature(None, _user(), "video_portfolio")
-        assert error.value.code == "SUBSCRIPTION_REQUIRED"
-
-    asyncio.run(attempt())
-
-
-def test_require_feature_blocks_expired_subscriptions(monkeypatch):
-    subscription = _subscription(ends_in_days=-2)
-
-    async def expired(_db, _user_id):
-        return subscription
-
-    monkeypatch.setattr(svc, "get_subscription", expired)
-
-    async def attempt():
-        with pytest.raises(AppError) as error:
-            await svc.require_feature(None, _user(), "video_portfolio")
-        assert error.value.code == "SUBSCRIPTION_INACTIVE"
-        assert error.value.details["status"] == "EXPIRED"
-
-    asyncio.run(attempt())
-
-
-def test_require_feature_points_to_the_required_plan(monkeypatch):
-    subscription = _subscription()
-    business = _plan("BUSINESS", rank=3, features=("staff_management",))
-
-    async def fake_get_subscription(_db, _user_id):
-        return subscription
-
-    async def fake_get_plans(_db, **_kwargs):
-        return [subscription.plan, business]
-
-    monkeypatch.setattr(svc, "get_subscription", fake_get_subscription)
-    monkeypatch.setattr(svc, "get_plans", fake_get_plans)
-
-    async def attempt():
-        with pytest.raises(AppError) as error:
-            await svc.require_feature(None, _user(), "staff_management")
-        assert error.value.code == "PLAN_UPGRADE_REQUIRED"
-        assert error.value.details["requiredPlan"]["code"] == "BUSINESS"
-
-    asyncio.run(attempt())
+        asyncio.run(run())
+    finally:
+        svc.get_subscription = original
 
 
 def test_require_feature_accepts_enabled_feature(monkeypatch):
@@ -155,12 +125,12 @@ def test_require_feature_accepts_enabled_feature(monkeypatch):
     asyncio.run(svc.require_feature(None, _user(), "video_portfolio"))
 
 
-def test_owner_is_accepting_bookings_follows_subscription(monkeypatch):
+def test_owner_is_accepting_bookings_is_always_true(monkeypatch):
     async def expired(_db, _user_id):
         return _subscription(ends_in_days=-1)
 
     monkeypatch.setattr(svc, "get_subscription", expired)
-    assert asyncio.run(svc.owner_is_accepting_bookings(None, _user())) is False
+    assert asyncio.run(svc.owner_is_accepting_bookings(None, _user())) is True
     assert asyncio.run(svc.owner_is_accepting_bookings(None, _user(Role.CLIENT))) is True
 
 
@@ -168,29 +138,6 @@ def test_subscription_model_exposes_plan_relationship():
     # The async eager-loading queries rely on this relationship; losing it
     # fails every subscription endpoint at runtime.
     assert "plan" in Subscription.__mapper__.relationships
-
-
-def test_require_feature_blocks_pro_feature_on_basic(monkeypatch):
-    basic = _plan("BASIC", rank=1, features=("portfolio_photos",))
-    pro = _plan("PRO", rank=2, features=("video_portfolio", "promotions"))
-    subscription = _subscription(plan=basic)
-
-    async def fake_get_subscription(_db, _user_id):
-        return subscription
-
-    async def fake_get_plans(_db, **_kwargs):
-        return [basic, pro]
-
-    monkeypatch.setattr(svc, "get_subscription", fake_get_subscription)
-    monkeypatch.setattr(svc, "get_plans", fake_get_plans)
-
-    async def attempt():
-        with pytest.raises(AppError) as error:
-            await svc.require_feature(None, _user(), "promotions")
-        assert error.value.code == "PLAN_UPGRADE_REQUIRED"
-        assert error.value.details["requiredPlan"]["code"] == "PRO"
-
-    asyncio.run(attempt())
 
 
 def test_business_features_are_only_in_business_plan():

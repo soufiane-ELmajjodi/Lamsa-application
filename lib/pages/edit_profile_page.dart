@@ -7,7 +7,7 @@ import '../services/auth_service.dart';
 import '../state/app_state.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
-import '../widgets/premium_widgets.dart';
+import '../widgets/premium_profile_card.dart';
 import '../widgets/section_header.dart';
 
 class EditProfilePage extends StatefulWidget {
@@ -78,15 +78,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
   Future<void> _pickAvatar() async {
     if (_avatarBusy) return;
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-      maxWidth: 1200,
-      maxHeight: 1200,
-    );
-    if (picked == null || !mounted) return;
     setState(() => _avatarBusy = true);
     try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1200,
+        maxHeight: 1200,
+      );
+      if (picked == null || !mounted) return;
       final bytes = await picked.readAsBytes();
       await appState.uploadAvatar(
         bytes: bytes,
@@ -166,11 +166,10 @@ class _EditProfilePageState extends State<EditProfilePage> {
                         child: Stack(
                           alignment: Alignment.bottomRight,
                           children: [
-                            AppAvatar(
+                            GradientRingAvatar(
                               label: user.initials,
                               imageUrl: user.avatarUrl,
                               size: 104,
-                              ring: true,
                             ),
                             Positioned(
                               right: 0,

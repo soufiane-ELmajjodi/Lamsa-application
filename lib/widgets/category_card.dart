@@ -31,12 +31,11 @@ class CategoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final text = Theme.of(context).textTheme;
-    final nameColor = selected
-        ? (palette.isDark ? palette.ink : Colors.white)
-        : palette.ink;
-    final subtitleColor = selected
-        ? (palette.isDark ? palette.ink : Colors.white70)
-        : palette.muted;
+    // The selected card is always dark with white text (palette.ink turns
+    // light in dark mode and would give light-on-light text).
+    const selectedSurface = Color(0xFF151515);
+    final nameColor = selected ? Colors.white : palette.ink;
+    final subtitleColor = selected ? Colors.white70 : palette.muted;
 
     final iconCircle = ServiceCategoryIcon(
       kind: serviceCategoryKindFor(category.slug, category.name),
@@ -68,7 +67,7 @@ class CategoryCard extends StatelessWidget {
       button: true,
       label: '${context.tr(category.name)}, ${context.tr(category.subtitle)}',
       child: Material(
-        color: selected ? palette.ink : palette.surface,
+        color: selected ? selectedSurface : palette.surface,
         borderRadius: BorderRadius.circular(22),
         child: InkWell(
           onTap: onTap,
@@ -78,7 +77,7 @@ class CategoryCard extends StatelessWidget {
             padding: EdgeInsets.all(compact ? 12 : 14),
             decoration: BoxDecoration(
               border: Border.all(
-                color: selected ? palette.ink : palette.border,
+                color: selected ? selectedSurface : palette.border,
               ),
               borderRadius: BorderRadius.circular(22),
             ),

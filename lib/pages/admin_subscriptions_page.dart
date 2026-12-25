@@ -56,6 +56,7 @@ class _AdminSubscriptionsPageState extends State<AdminSubscriptionsPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -138,6 +139,7 @@ class _AdminSubscriptionsPageState extends State<AdminSubscriptionsPage> {
     setState(() => _actionBusy = true);
     try {
       await action();
+      if (!mounted) return;
       await _load();
       if (mounted) _show(success);
     } on ApiException catch (error) {
@@ -374,11 +376,13 @@ class _AdminSubscriptionsPageState extends State<AdminSubscriptionsPage> {
                             Navigator.of(context).pop(true);
                           }
                         } on ApiException catch (error) {
+                          if (!context.mounted) return;
                           setDialogState(() {
                             saving = false;
                             localError = error.message;
                           });
                         } catch (_) {
+                          if (!context.mounted) return;
                           setDialogState(() {
                             saving = false;
                             localError = 'Enregistrement impossible.';
@@ -397,7 +401,7 @@ class _AdminSubscriptionsPageState extends State<AdminSubscriptionsPage> {
           ),
         ),
       );
-      if (saved == true) {
+      if (saved == true && mounted) {
         await _load();
         if (mounted) _show('Offre mise à jour.');
       }

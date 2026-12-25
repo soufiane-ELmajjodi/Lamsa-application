@@ -10,10 +10,11 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..config import settings
 from ..errors import bad_request
 from ..models import Booking, BookingStatus, Professional, Review, Salon, Service, User
 from ..services.salons import assert_salon_access
-from ..timeutil import parse_iso_date
+from ..timeutil import instant_at, local_date_iso, now_utc, parse_iso_date
 from . import subscriptions as subscriptions_service
 
 COMPLETED = BookingStatus.COMPLETED
@@ -24,22 +25,29 @@ CANCELLED = {
 }
 
 
-def _start_of(day: date) -> datetime:
-    return datetime.combine(day, time.min, tzinfo=timezone.utc)
+def _start_of(day: date, timezone_name: Optional[str] = None) -> datetime:
+    tz = timezone_name or settings.DEFAULT_TIMEZONE
+    return instant_at(day.isoformat(), 0, tz)
 
 
-def parse_period(from_iso: Optional[str], to_iso: Optional[str]) -> tuple[datetime, datetime]:
+def parse_period(
+    from_iso: Optional[str],
+    to_iso: Optional[str],
+    timezone_name: Optional[str] = None,
+) -> tuple[datetime, datetime]:
+    tz = timezone_name or settings.DEFAULT_TIMEZONE
+    today = date.fromisoformat(local_date_iso(now_utc(), tz))
     if from_iso:
         start_day = parse_iso_date(from_iso)
     else:
-        start_day = date.today() - timedelta(days=29)
+        start_day = today - timedelta(days=29)
     if to_iso:
         end_day = parse_iso_date(to_iso)
     else:
-        end_day = date.today()
+        end_day = today
     if end_day < start_day:
         raise bad_request("La date de fin doit être après la date de début.")
-    return _start_of(start_day), _start_of(end_day + timedelta(days=1))
+    return _start_of(start_day, tz), _start_of(end_day + timedelta(days=1), tz)
 
 
 def _month_start(value: date) -> date:
@@ -53,8 +61,13 @@ def _next_month(value: date) -> date:
 
 
 async def _summary(
-    db: AsyncSession, salon_id: str, start: datetime, end: datetime
+    db: AsyncSession,
+    salon_id: str,
+    start: datetime,
+    end: datetime,
+    timezone_name: Optional[str] = None,
 ) -> dict:
+    tz = timezone_name or settings.DEFAULT_TIMEZONE
     bookings = list(
         (
             await db.scalars(
@@ -71,10 +84,15 @@ async def _summary(
             )
         ).all()
     )
+    # First real (non-cancelled) booking per client: cancelled/refused/no-show
+    # bookings must not create "clients" or make a first visit "returning".
     first_rows = (
         await db.execute(
             select(Booking.clientId, func.min(Booking.startAt))
-            .where(Booking.salonId == salon_id)
+            .where(
+                Booking.salonId == salon_id,
+                Booking.status.notin_(list(CANCELLED)),
+            )
             .group_by(Booking.clientId)
         )
     ).all()
@@ -89,10 +107,11 @@ async def _summary(
     completed = 0
     cancelled = 0
     for booking in bookings:
-        clients.add(booking.clientId)
+        if booking.status not in CANCELLED:
+            clients.add(booking.clientId)
         status = booking.status.value
         status_counts[status] = status_counts.get(status, 0) + 1
-        day_key = booking.startAt.date().isoformat()
+        day_key = local_date_iso(booking.startAt, tz)
         bucket = daily.setdefault(day_key, {"date": day_key, "bookings": 0, "revenue": 0.0})
         bucket["bookings"] += 1
         if booking.status == COMPLETED:
@@ -194,7 +213,10 @@ async def _summary(
             key=lambda item: (-item["revenue"], -item["bookings"]),
         ),
         "daily": sorted(daily.values(), key=lambda item: item["date"]),
-        "period": {"from": start.date().isoformat(), "to": (end - timedelta(days=1)).date().isoformat()},
+        "period": {
+            "from": local_date_iso(start, tz),
+            "to": local_date_iso(end - timedelta(seconds=1), tz),
+        },
     }
 
 
@@ -206,8 +228,8 @@ async def owner_stats(
     to_iso: Optional[str],
 ) -> dict:
     salon = await assert_salon_access(db, salon_id, user)
-    start, end = parse_period(from_iso, to_iso)
-    payload = await _summary(db, salon.id, start, end)
+    start, end = parse_period(from_iso, to_iso, salon.timezone)
+    payload = await _summary(db, salon.id, start, end, salon.timezone)
     include_employees = await subscriptions_service.has_feature(
         db, user, "employee_stats"
     )
@@ -225,7 +247,7 @@ async def monthly_reports(
 ) -> dict:
     salon = await assert_salon_access(db, salon_id, user)
     months = max(1, min(months, 12))
-    today = date.today()
+    today = date.fromisoformat(local_date_iso(now_utc(), salon.timezone))
     current = _month_start(today)
     starts = []
     cursor = current
@@ -237,13 +259,15 @@ async def monthly_reports(
     rows = []
     for month_start in starts:
         month_end = _next_month(month_start)
-        end_dt = _start_of(month_end)
-        start_dt = _start_of(month_start)
-        if end_dt > datetime.now(timezone.utc):
-            end_dt = datetime.now(timezone.utc)
+        end_dt = _start_of(month_end, salon.timezone)
+        start_dt = _start_of(month_start, salon.timezone)
+        if end_dt > now_utc():
+            end_dt = now_utc()
         if start_dt >= end_dt:
             continue
-        summary = (await _summary(db, salon.id, start_dt, end_dt))["summary"]
+        summary = (
+            await _summary(db, salon.id, start_dt, end_dt, salon.timezone)
+        )["summary"]
         rows.append(
             {
                 "month": month_start.strftime("%Y-%m"),
@@ -261,7 +285,7 @@ async def business_reports(
     db: AsyncSession, user: User, salon_id: str, from_iso: Optional[str], to_iso: Optional[str]
 ) -> dict:
     salon = await assert_salon_access(db, salon_id, user)
-    start, end = parse_period(from_iso, to_iso)
+    start, end = parse_period(from_iso, to_iso, salon.timezone)
     salon_ids = list(
         (
             await db.scalars(
@@ -283,7 +307,7 @@ async def business_reports(
         branch = await db.get(Salon, branch_id)
         if branch is None:
             continue
-        data = await _summary(db, branch_id, start, end)
+        data = await _summary(db, branch_id, start, end, branch.timezone)
         summary = data["summary"]
         totals["revenue"] = round(totals["revenue"] + summary["revenue"], 2)
         totals["bookings"] += summary["totalBookings"]
@@ -300,8 +324,8 @@ async def business_reports(
         )
     return {
         "period": {
-            "from": start.date().isoformat(),
-            "to": (end - timedelta(days=1)).date().isoformat(),
+            "from": local_date_iso(start, salon.timezone),
+            "to": local_date_iso(end - timedelta(seconds=1), salon.timezone),
         },
         "totals": totals,
         "branches": branches,

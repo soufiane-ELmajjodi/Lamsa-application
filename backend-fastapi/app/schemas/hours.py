@@ -34,10 +34,11 @@ class ExceptionIn(BaseModel):
 
     @model_validator(mode="after")
     def _hours_required(self) -> "ExceptionIn":
-        if not self.isClosed and (
-            self.opensAtMinutes is None or self.closesAtMinutes is None
-        ):
-            raise ValueError("Renseignez les horaires d’ouverture exceptionnels")
+        if not self.isClosed:
+            if self.opensAtMinutes is None or self.closesAtMinutes is None:
+                raise ValueError("Renseignez les horaires d’ouverture exceptionnels")
+            if self.opensAtMinutes >= self.closesAtMinutes:
+                raise ValueError("L’ouverture doit précéder la fermeture")
         return self
 
 

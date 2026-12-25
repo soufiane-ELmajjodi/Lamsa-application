@@ -126,6 +126,37 @@ class FeedService {
     await _client.post('/feed/stories/$storyId/view', auth: true);
   }
 
+  /// Likes or unlikes a story; returns the server-side counters.
+  Future<({bool liked, int likeCount})> setStoryLike(
+    String storyId,
+    bool liked,
+  ) async {
+    final response = liked
+        ? await _client.post('/feed/stories/$storyId/like', auth: true)
+        : await _client.delete('/feed/stories/$storyId/like', auth: true);
+    final data = response['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException('Réponse inattendue du serveur.');
+    }
+    return (
+      liked: data['liked'] == true,
+      likeCount: (data['likeCount'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// Unique viewers of one of the salon's own stories.
+  Future<StoryViewersResult> storyViewers(String storyId) async {
+    final response = await _client.get(
+      '/owner/stories/$storyId/viewers',
+      auth: true,
+    );
+    final data = response['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException('Réponse inattendue du serveur.');
+    }
+    return StoryViewersResult.fromJson(data);
+  }
+
   Future<FeedStory> publishStory({
     required String salonId,
     required List<int> bytes,

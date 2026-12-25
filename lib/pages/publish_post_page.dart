@@ -10,7 +10,6 @@ import '../state/app_state.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
 import '../widgets/section_header.dart';
-import 'subscription_page.dart';
 
 /// Owner-facing composer for the discovery feed (photo or short video).
 class PublishPostPage extends StatefulWidget {
@@ -18,15 +17,10 @@ class PublishPostPage extends StatefulWidget {
     super.key,
     required this.salonId,
     required this.salonName,
-    this.videoAllowed = true,
   });
 
   final String salonId;
   final String salonName;
-
-  /// Video publishing is part of the PRO plan; the API enforces the same
-  /// permission, this flag just explains the lock before an upload.
-  final bool videoAllowed;
 
   @override
   State<PublishPostPage> createState() => _PublishPostPageState();
@@ -94,10 +88,6 @@ class _PublishPostPageState extends State<PublishPostPage> {
       if (bytes == null) _show('Choisissez une photo ou une vidéo.');
       return;
     }
-    if (_isVideo && !widget.videoAllowed) {
-      _showVideoLocked();
-      return;
-    }
     setState(() => _publishing = true);
     try {
       await _feed.publish(
@@ -124,34 +114,6 @@ class _PublishPostPageState extends State<PublishPostPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _showVideoLocked() async {
-    final open = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Portfolio vidéo'),
-        content: const Text(
-          'La publication de vidéos fait partie de la formule PRO. '
-          'Votre formule actuelle permet de publier des photos.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Plus tard'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Voir les offres'),
-          ),
-        ],
-      ),
-    );
-    if (open == true && mounted) {
-      await Navigator.of(
-        context,
-      ).push(MaterialPageRoute<void>(builder: (_) => const SubscriptionPage()));
-    }
   }
 
   @override
@@ -242,17 +204,8 @@ class _PublishPostPageState extends State<PublishPostPage> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: _publishing
-                          ? null
-                          : widget.videoAllowed
-                          ? () => _pick(video: true)
-                          : _showVideoLocked,
-                      icon: Icon(
-                        widget.videoAllowed
-                            ? Icons.videocam_outlined
-                            : Icons.lock_outline_rounded,
-                        size: 18,
-                      ),
+                      onPressed: _publishing ? null : () => _pick(video: true),
+                      icon: const Icon(Icons.videocam_outlined, size: 18),
                       label: const Text('Vidéo'),
                     ),
                   ),

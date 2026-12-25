@@ -3,6 +3,7 @@ import 'package:flutter/material.dart' hide Text;
 import '../l10n/app_text.dart';
 
 import '../theme/app_theme.dart';
+import 'premium_profile_card.dart';
 
 class RatingStars extends StatelessWidget {
   const RatingStars({
@@ -11,12 +12,16 @@ class RatingStars extends StatelessWidget {
     this.reviewCount,
     this.size = 14,
     this.showCount = true,
+    this.onDark = false,
   });
 
   final double rating;
   final int? reviewCount;
   final double size;
   final bool showCount;
+
+  /// Forces light text and brand gold for dark glass surfaces.
+  final bool onDark;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +30,7 @@ class RatingStars extends StatelessWidget {
       return Text(
         'Nouveau',
         style: TextStyle(
-          color: palette.goldDeep,
+          color: onDark ? PremiumColors.goldLight : palette.goldDeep,
           fontSize: size,
           fontWeight: FontWeight.w800,
         ),
@@ -34,12 +39,16 @@ class RatingStars extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(Icons.star_rounded, color: palette.gold, size: size + 2),
+        Icon(
+          Icons.star_rounded,
+          color: onDark ? PremiumColors.gold : palette.gold,
+          size: size + 2,
+        ),
         const SizedBox(width: 3),
         Text(
           rating.toStringAsFixed(1),
           style: TextStyle(
-            color: palette.ink,
+            color: onDark ? Colors.white : palette.ink,
             fontSize: size,
             fontWeight: FontWeight.w800,
           ),
@@ -49,7 +58,9 @@ class RatingStars extends StatelessWidget {
           Text(
             '($reviewCount)',
             style: TextStyle(
-              color: palette.muted,
+              color: onDark
+                  ? Colors.white.withValues(alpha: 0.55)
+                  : palette.muted,
               fontSize: size - 1,
               fontWeight: FontWeight.w600,
             ),

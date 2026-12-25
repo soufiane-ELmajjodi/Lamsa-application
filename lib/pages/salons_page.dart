@@ -9,6 +9,8 @@ import '../theme/app_theme.dart';
 import '../widgets/city_picker.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/page_back_button.dart';
+import '../widgets/premium_glass.dart';
+import '../widgets/premium_profile_card.dart';
 import '../widgets/premium_widgets.dart';
 import '../widgets/service_category_icon.dart';
 import '../widgets/salon_card.dart';
@@ -305,7 +307,7 @@ class _SalonsPageState extends State<SalonsPage> {
                                       ),
                                       const SizedBox(height: 12),
                                       SizedBox(
-                                        height: 230,
+                                        height: 184,
                                         child: ListView.separated(
                                           scrollDirection: Axis.horizontal,
                                           padding: const EdgeInsets.symmetric(
@@ -313,7 +315,7 @@ class _SalonsPageState extends State<SalonsPage> {
                                           ),
                                           itemCount: topRated.length,
                                           separatorBuilder: (_, _) =>
-                                              const SizedBox(width: 12),
+                                              const SizedBox(width: 10),
                                           itemBuilder: (context, index) {
                                             final salon = topRated[index];
                                             final tag = 'top-${salon.id}';
@@ -322,8 +324,8 @@ class _SalonsPageState extends State<SalonsPage> {
                                               rank: index + 1,
                                               heroTag: tag,
                                               width: AppLayout.isWide(context)
-                                                  ? 280
-                                                  : 252,
+                                                  ? 214
+                                                  : 196,
                                               onTap: () =>
                                                   Navigator.of(context).push(
                                                     MaterialPageRoute(
@@ -381,41 +383,50 @@ class _SalonsPageState extends State<SalonsPage> {
                                   22,
                                   28 + bottomInset,
                                 ),
-                                sliver: SliverList.builder(
-                                  itemCount: others.length,
-                                  itemBuilder: (context, index) {
-                                    final salon = others[index];
-                                    final tag = 'explore-${salon.id}';
-                                    return Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 14,
-                                      ),
-                                      child: SalonCard(
-                                        salon: salon,
-                                        compact: !AppLayout.isWide(context),
-                                        wide: AppLayout.isWide(context),
-                                        heroTag: tag,
-                                        isFavorite: appState.isFavorite(
-                                          salon.id,
-                                        ),
-                                        onFavorite: () =>
-                                            _toggleFavorite(salon),
-                                        onTap: () =>
-                                            Navigator.of(context).push(
-                                              MaterialPageRoute(
-                                                builder: (_) => SalonDetailPage(
-                                                  salon: salon,
-                                                  heroTag: tag,
+                                sliver: SliverLayoutBuilder(
+                                  builder: (context, constraints) {
+                                    final extent = SalonCard.compactHeight(
+                                      context,
+                                    );
+                                    return SliverGrid.builder(
+                                      gridDelegate:
+                                          SliverGridDelegateWithMaxCrossAxisExtent(
+                                            maxCrossAxisExtent: 560,
+                                            mainAxisSpacing: 12,
+                                            crossAxisSpacing: 12,
+                                            mainAxisExtent: extent,
+                                          ),
+                                      itemCount: others.length,
+                                      itemBuilder: (context, index) {
+                                        final salon = others[index];
+                                        final tag = 'explore-${salon.id}';
+                                        return SalonCard(
+                                          salon: salon,
+                                          compact: true,
+                                          heroTag: tag,
+                                          isFavorite: appState.isFavorite(
+                                            salon.id,
+                                          ),
+                                          onFavorite: () =>
+                                              _toggleFavorite(salon),
+                                          onTap: () =>
+                                              Navigator.of(context).push(
+                                                MaterialPageRoute(
+                                                  builder: (_) =>
+                                                      SalonDetailPage(
+                                                        salon: salon,
+                                                        heroTag: tag,
+                                                      ),
                                                 ),
                                               ),
-                                            ),
-                                        onBook: appState.canBook
-                                            ? () => startBookingFlow(
-                                                context,
-                                                salon,
-                                              )
-                                            : null,
-                                      ),
+                                          onBook: appState.canBook
+                                              ? () => startBookingFlow(
+                                                  context,
+                                                  salon,
+                                                )
+                                              : null,
+                                        );
+                                      },
                                     );
                                   },
                                 ),
@@ -838,145 +849,150 @@ class _TopRatedCard extends StatelessWidget {
     ].join(', ');
     return SizedBox(
       width: width,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: [
-            BoxShadow(
-              color: palette.shadow,
-              blurRadius: 20,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
+      child: PremiumGlassPanel(
+        radius: 20,
+        glow: 0.7,
         child: Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(22),
-          clipBehavior: Clip.antiAlias,
+          color: Colors.transparent,
           child: InkWell(
             onTap: onTap,
-            child: Container(
-              decoration: BoxDecoration(
-                border: Border.all(color: palette.border),
-                borderRadius: BorderRadius.circular(22),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Hero(
-                          tag: heroTag,
-                          child: SalonImage(url: salon.coverUrl),
+            borderRadius: BorderRadius.circular(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Hero(
+                        tag: heroTag,
+                        child: SalonImage(url: salon.coverUrl),
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Colors.transparent, Color(0x99000000)],
+                            stops: [0.45, 1],
+                          ),
                         ),
-                        PositionedDirectional(
-                          top: 10,
-                          start: 10,
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: palette.accent,
-                              shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.18),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 3),
-                                ),
-                              ],
+                      ),
+                      PositionedDirectional(
+                        top: 8,
+                        start: 8,
+                        child: Container(
+                          width: 24,
+                          height: 24,
+                          decoration: BoxDecoration(
+                            color: palette.accent,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.85),
+                              width: 1.5,
                             ),
-                            alignment: Alignment.center,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.28),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            '$rank',
+                            style: TextStyle(
+                              color: palette.onAccent,
+                              fontSize: 9.5,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        salon.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.titleSmall?.copyWith(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.1,
+                          height: 1.15,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.place_outlined,
+                            color: Colors.white.withValues(alpha: 0.55),
+                            size: 11,
+                          ),
+                          const SizedBox(width: 2),
+                          Expanded(
                             child: Text(
-                              '$rank',
-                              style: TextStyle(
-                                color: palette.onAccent,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w900,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 12, 11),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          salon.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: text.titleSmall?.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.place_outlined,
-                              color: palette.muted,
-                              size: 12,
-                            ),
-                            const SizedBox(width: 3),
-                            Expanded(
-                              child: Text(
-                                location,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.bodySmall?.copyWith(
-                                  color: palette.muted,
-                                  fontSize: 10.5,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.star_rounded,
-                              color: palette.accent,
-                              size: 14,
-                            ),
-                            const SizedBox(width: 3),
-                            Text(
-                              salon.rating.toStringAsFixed(1),
-                              style: TextStyle(
-                                color: palette.ink,
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              '${salon.reviewCount} avis',
-                              style: TextStyle(
-                                color: palette.muted,
+                              location,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.62),
                                 fontSize: 9.5,
+                                height: 1.2,
                               ),
                             ),
-                            const Spacer(),
-                            Icon(
-                              Icons.arrow_forward_rounded,
-                              color: palette.goldDeep,
-                              size: 15,
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.star_rounded,
+                            color: PremiumColors.gold,
+                            size: 13,
+                          ),
+                          const SizedBox(width: 2),
+                          Text(
+                            salon.rating.toStringAsFixed(1),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w800,
                             ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          ),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              '${salon.reviewCount} avis',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.55),
+                                fontSize: 9,
+                              ),
+                            ),
+                          ),
+                          const Icon(
+                            Icons.arrow_forward_rounded,
+                            color: PremiumColors.goldLight,
+                            size: 14,
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

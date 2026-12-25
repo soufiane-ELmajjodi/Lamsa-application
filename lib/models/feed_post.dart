@@ -155,6 +155,8 @@ class FeedStory {
     this.viewed = false,
     this.isOwn = false,
     this.viewCount = 0,
+    this.liked = false,
+    this.likeCount = 0,
   });
 
   factory FeedStory.fromJson(Map<String, dynamic> json) => FeedStory(
@@ -167,6 +169,8 @@ class FeedStory {
     viewed: json['viewed'] == true,
     isOwn: json['isOwn'] == true,
     viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
+    liked: json['liked'] == true,
+    likeCount: (json['likeCount'] as num?)?.toInt() ?? 0,
   );
 
   final String id;
@@ -178,8 +182,79 @@ class FeedStory {
   final bool viewed;
   final bool isOwn;
   final int viewCount;
+  final bool liked;
+  final int likeCount;
 
   bool get isVideo => mediaType.toUpperCase() == 'VIDEO';
+
+  /// True once the 24h lifetime has elapsed.
+  bool get isExpired => expiresAt != null && !expiresAt!.isAfter(DateTime.now());
+
+  FeedStory copyWith({
+    bool? viewed,
+    int? viewCount,
+    bool? liked,
+    int? likeCount,
+  }) {
+    return FeedStory(
+      id: id,
+      mediaUrl: mediaUrl,
+      mediaType: mediaType,
+      caption: caption,
+      createdAt: createdAt,
+      expiresAt: expiresAt,
+      viewed: viewed ?? this.viewed,
+      isOwn: isOwn,
+      viewCount: viewCount ?? this.viewCount,
+      liked: liked ?? this.liked,
+      likeCount: likeCount ?? this.likeCount,
+    );
+  }
+}
+
+/// One unique viewer of a story (returned to the story's owner).
+class StoryViewer {
+  const StoryViewer({required this.user, this.viewedAt});
+
+  factory StoryViewer.fromJson(Map<String, dynamic> json) => StoryViewer(
+    user: FeedAuthor.fromJson(
+      json['user'] is Map
+          ? (json['user'] as Map).cast<String, dynamic>()
+          : const {},
+    ),
+    viewedAt: DateTime.tryParse(json['viewedAt'] as String? ?? '')?.toLocal(),
+  );
+
+  final FeedAuthor user;
+  final DateTime? viewedAt;
+}
+
+/// Unique viewer list + counters for one of the salon's own stories.
+class StoryViewersResult {
+  const StoryViewersResult({
+    required this.storyId,
+    required this.viewCount,
+    required this.likeCount,
+    required this.viewers,
+  });
+
+  factory StoryViewersResult.fromJson(Map<String, dynamic> json) =>
+      StoryViewersResult(
+        storyId: json['storyId'] as String? ?? '',
+        viewCount: (json['viewCount'] as num?)?.toInt() ?? 0,
+        likeCount: (json['likeCount'] as num?)?.toInt() ?? 0,
+        viewers: [
+          if (json['viewers'] is List)
+            for (final item in json['viewers'] as List)
+              if (item is Map)
+                StoryViewer.fromJson(item.cast<String, dynamic>()),
+        ],
+      );
+
+  final String storyId;
+  final int viewCount;
+  final int likeCount;
+  final List<StoryViewer> viewers;
 }
 
 class FeedStoryGroup {

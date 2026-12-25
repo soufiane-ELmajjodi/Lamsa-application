@@ -90,9 +90,10 @@ async def refresh(
 @router.post("/logout", status_code=204)
 async def logout(
     payload: RefreshIn,
-    _user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> Response:
+    # Possessing the refresh token is the credential: revoking it must work
+    # even when the short-lived access token has already expired.
     await auth_service.logout(db, payload.refreshToken)
     return Response(status_code=204)
 

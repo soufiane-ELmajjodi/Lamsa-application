@@ -157,7 +157,10 @@ async def search_text(
     if response.status_code >= 400:
         message = "requête refusée"
         try:
-            message = response.json().get("error", {}).get("message") or message
+            error_body = response.json()
+            error_obj = error_body.get("error") if isinstance(error_body, dict) else None
+            if isinstance(error_obj, dict) and error_obj.get("message"):
+                message = str(error_obj["message"])
         except ValueError:
             message = response.text[:200] or message
         logger.warning("Google Places refused query (%s): %s", response.status_code, message)
@@ -201,7 +204,8 @@ async def reverse_geocode(latitude: float, longitude: float) -> list[str]:
         raise upstream_error("Réponse Google Geocoding illisible.") from exc
     if not isinstance(body, dict) or body.get("status") not in ("OK", "ZERO_RESULTS"):
         message = body.get("error_message") if isinstance(body, dict) else None
-        logger.warning("Google Geocoding error: %s", message or body.get("status"))
+        status = body.get("status") if isinstance(body, dict) else None
+        logger.warning("Google Geocoding error: %s", message or status or "invalid body")
         raise upstream_error("Géocodage indisponible pour le moment.")
 
     candidates: list[str] = []

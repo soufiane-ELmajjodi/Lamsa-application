@@ -22,6 +22,12 @@ class NotificationsInbox extends ChangeNotifier {
   bool _started = false;
   int _unreadCount = 0;
 
+  /// Bumped on start/stop so late REST answers from a previous session are
+  /// dropped; [_pushVersion] does the same against older refresh() calls that
+  /// raced with a newer socket push.
+  int _epoch = 0;
+  int _pushVersion = 0;
+
   int get unreadCount => _unreadCount;
 
   Stream<AppNotification> get incoming => _incoming.stream;
@@ -30,29 +36,36 @@ class NotificationsInbox extends ChangeNotifier {
     if (_started) return;
     if (!apiClient.isAuthenticated) return;
     _started = true;
+    _epoch++;
     _subscription = _realtime.events.listen(_onEvent);
     unawaited(_bootstrap());
   }
 
   Future<void> _bootstrap() async {
+    final epoch = _epoch;
     try {
       await _service.sync();
     } catch (_) {
       // Sync is best-effort; the list still works without it.
     }
+    if (!_started || epoch != _epoch) return;
     await refresh();
   }
 
   void stop() {
     _started = false;
+    _epoch++;
     _subscription?.cancel();
     _subscription = null;
     updateUnreadCount(0);
   }
 
   Future<void> refresh() async {
+    final epoch = _epoch;
+    final pushVersion = _pushVersion;
     try {
       final count = await _service.unreadCount();
+      if (!_started || epoch != _epoch || pushVersion != _pushVersion) return;
       updateUnreadCount(count);
     } catch (_) {
       // Keep the last known count; the socket will correct it on the next event.
@@ -67,7 +80,13 @@ class NotificationsInbox extends ChangeNotifier {
   }
 
   void _onEvent(ChatEvent event) {
+    // Backfill anything missed while the socket was down.
+    if (event is ChatConnectionEvent) {
+      if (event.connected && _started) unawaited(refresh());
+      return;
+    }
     if (event is! NotificationRealtimeEvent) return;
+    _pushVersion++;
     updateUnreadCount(event.unreadCount);
     if (event.isNew && event.notification != null) {
       _incoming.add(event.notification!);

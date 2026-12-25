@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_text.dart' show TranslateContext;
@@ -42,21 +44,46 @@ Future<void> startBookingFlow(
   );
   if (!context.mounted) return;
 
-  final draft = BookingDraft(salon: fullSalon ?? salon)..service = service;
+  final resolved = fullSalon ?? salon;
+  if (resolved.services.isEmpty && service == null) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            context.tr('Ce salon n’a pas encore publié ses prestations.'),
+          ),
+        ),
+      );
+    return;
+  }
+  final draft = BookingDraft(salon: resolved)..service = service;
   await Navigator.of(
     context,
   ).push(MaterialPageRoute(builder: (_) => BookingServicePage(draft: draft)));
 }
 
 Future<T?> _withLoader<T>(BuildContext context, Future<T?> future) async {
-  showDialog<void>(
-    context: context,
-    barrierDismissible: false,
-    builder: (_) => const Center(child: CircularProgressIndicator()),
+  final navigator = Navigator.of(context, rootNavigator: true);
+  var dialogOpen = true;
+  unawaited(
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(
+        canPop: false,
+        child: Center(child: CircularProgressIndicator()),
+      ),
+    ).whenComplete(() => dialogOpen = false),
   );
   try {
     return await future;
   } finally {
-    if (context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    // Only close our own dialog route; if the user dismissed it (or it closed
+    // with the page), popping here would remove the page underneath instead.
+    if (dialogOpen) {
+      dialogOpen = false;
+      if (navigator.mounted) navigator.pop();
+    }
   }
 }

@@ -109,8 +109,10 @@ class OwnerPromotion {
       kind: json['kind'] as String? ?? 'PROMOTION',
       discountType: json['discountType'] as String? ?? 'PERCENT',
       value: (json['value'] as num?)?.toDouble() ?? 0,
-      startsAt: DateTime.tryParse(json['startsAt'] as String? ?? ''),
-      endsAt: DateTime.tryParse(json['endsAt'] as String? ?? ''),
+      // API sends UTC instants: convert to local so the date shown/edited
+      // matches the local day the owner picked.
+      startsAt: DateTime.tryParse(json['startsAt'] as String? ?? '')?.toLocal(),
+      endsAt: DateTime.tryParse(json['endsAt'] as String? ?? '')?.toLocal(),
       isActive: json['isActive'] as bool? ?? true,
       status: json['status'] as String? ?? 'INACTIVE',
       serviceId: json['serviceId'] as String?,

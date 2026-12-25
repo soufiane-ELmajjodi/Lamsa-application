@@ -117,3 +117,80 @@ def test_admin_cannot_start_a_conversation():
         assert error.value.status == 403
 
     asyncio.run(attempt())
+
+
+def test_attachment_meta_recognizes_images_videos_pdf_and_files():
+    from app.services.messages import _attachment_meta
+
+    assert _attachment_meta("image/jpeg", "photo.jpg") == (
+        ".jpg",
+        "IMAGE",
+        "image/jpeg",
+    )
+    assert _attachment_meta("image/png; charset=binary", "shot.PNG") == (
+        ".png",
+        "IMAGE",
+        "image/png",
+    )
+    assert _attachment_meta("application/octet-stream", "CV.pdf") == (
+        ".pdf",
+        "PDF",
+        "application/pdf",
+    )
+    assert _attachment_meta("video/quicktime", "clip.mov") == (
+        ".mov",
+        "VIDEO",
+        "video/quicktime",
+    )
+    assert _attachment_meta("text/plain", "notes.txt") == (
+        ".txt",
+        "FILE",
+        "text/plain",
+    )
+    # Unknown MIME + unknown extension is stored as a safe generic download.
+    extension, kind, stored_type = _attachment_meta(
+        "application/octet-stream", "archive.unknown"
+    )
+    assert extension == ".unknown"
+    assert kind == "FILE"
+    assert stored_type == "application/octet-stream"
+
+
+def test_attachment_meta_blocks_active_content():
+    from app.services.messages import _attachment_meta
+
+    cases = [
+        ("image/svg+xml", "logo.svg"),
+        ("text/html", "payload.html"),
+        ("application/octet-stream", "setup.exe"),
+        ("text/html", "notes.txt"),
+        ("application/javascript", "script.js"),
+    ]
+    for mime, filename in cases:
+        with pytest.raises(AppError) as error:
+            _attachment_meta(mime, filename)
+        assert error.value.status == 400
+
+
+def test_message_dto_exposes_attachment_payload():
+    from app.services.messages import _attachment_preview
+
+    message = _message()
+    message.body = ""
+    message.attachmentUrl = "/uploads/messages/c/photo.jpg"
+    message.attachmentName = "photo.jpg"
+    message.attachmentType = "image/jpeg"
+    message.attachmentKind = "IMAGE"
+    message.attachmentSize = 1234
+    dto = _message_dto(message, "client-1")
+    assert dto["attachment"] == {
+        "url": "/uploads/messages/c/photo.jpg",
+        "name": "photo.jpg",
+        "contentType": "image/jpeg",
+        "kind": "IMAGE",
+        "size": 1234,
+    }
+    assert _message_dto(_message(), "client-1")["attachment"] is None
+    assert _attachment_preview("VIDEO", "clip.mp4") == "[Vidéo] clip.mp4"
+    assert _attachment_preview("PDF", "dossier.pdf") == "[PDF] dossier.pdf"
+    assert _attachment_preview("FILE", "notes.txt") == "[Fichier] notes.txt"

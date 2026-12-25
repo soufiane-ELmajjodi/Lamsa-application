@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from typing import Literal, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -125,6 +126,10 @@ class CreateSalonIn(BaseModel):
         value = value.strip()
         if not 3 <= len(value) <= 60:
             raise ValueError("Fuseau horaire invalide")
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("Fuseau horaire invalide") from None
         return value
 
 
@@ -161,6 +166,20 @@ class UpdateSalonIn(BaseModel):
         if normalized is None:
             raise ValueError("Numéro marocain invalide (ex. 0612345678)")
         return normalized
+
+    @field_validator("timezone")
+    @classmethod
+    def _timezone(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        value = value.strip()
+        if not 3 <= len(value) <= 60:
+            raise ValueError("Fuseau horaire invalide")
+        try:
+            ZoneInfo(value)
+        except (ZoneInfoNotFoundError, ValueError):
+            raise ValueError("Fuseau horaire invalide") from None
+        return value
 
 
 class AddSalonImageIn(BaseModel):

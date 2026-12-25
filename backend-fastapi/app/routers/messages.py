@@ -6,8 +6,11 @@ from typing import Annotated, Optional
 from fastapi import (
     APIRouter,
     Depends,
+    File,
+    Form,
     Path,
     Query,
+    UploadFile,
     WebSocket,
     WebSocketDisconnect,
 )
@@ -17,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import settings
 from ..db import SessionLocal, get_db
 from ..deps import get_current_user
-from ..errors import AppError
+from ..errors import AppError, bad_request
 from ..verification import is_user_verified
 from ..models import User
 from ..schemas.messages import SendMessageIn, StartConversationIn
@@ -65,6 +68,16 @@ async def websocket_ticket(
     return data_response({"ticket": ws_tickets.issue(user.id), "expiresIn": 60})
 
 
+@router.get("/unread-count")
+async def unread_messages_count(
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return data_response(
+        {"unreadCount": await messages_service.unread_total(db, user)}
+    )
+
+
 @router.post("/{conversation_id}/read")
 async def mark_read(
     conversation_id: Annotated[str, Path(min_length=1)],
@@ -101,6 +114,45 @@ async def send_message(
     return data_response(
         await messages_service.send_message(
             db, user, conversation_id, payload.body
+        )
+    )
+
+
+@router.post("/{conversation_id}/attachments", status_code=201)
+async def send_attachment(
+    conversation_id: Annotated[str, Path(min_length=1)],
+    file: Annotated[UploadFile, File()],
+    body: Annotated[Optional[str], Form()] = None,
+    user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    # Bounded read: never buffer more than the largest allowed file (+1 byte
+    # to detect an oversized upload) before validation.
+    limit = max(
+        settings.MAX_VIDEO_UPLOAD_MB,
+        settings.MAX_FILE_UPLOAD_MB,
+        settings.MAX_UPLOAD_MB,
+    ) * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > limit:
+            raise bad_request("Le fichier est trop volumineux.")
+        chunks.append(chunk)
+    data = b"".join(chunks)
+    return data_response(
+        await messages_service.send_attachment(
+            db,
+            user,
+            conversation_id,
+            data,
+            file.content_type,
+            file.filename or "fichier",
+            body,
         )
     )
 

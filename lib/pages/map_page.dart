@@ -11,6 +11,8 @@ import '../utils/formatters.dart';
 import '../widgets/city_picker.dart';
 import '../widgets/editorial_empty.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/premium_glass.dart';
+import '../widgets/premium_profile_card.dart';
 import '../widgets/salon_image.dart';
 import 'booking/booking_flow.dart';
 import 'salon_detail_page.dart';
@@ -307,7 +309,7 @@ class _MapPageState extends State<MapPage> {
                   left: 0,
                   right: 0,
                   bottom: 12 + navInset,
-                  height: 180,
+                  height: 150,
                   child: PageView.builder(
                     controller: _pageController,
                     onPageChanged: (index) => _onPageChanged(salons, index),
@@ -331,7 +333,7 @@ class _MapPageState extends State<MapPage> {
               if (salons.isNotEmpty)
                 Positioned(
                   left: 14,
-                  bottom: 200 + navInset,
+                  bottom: 170 + navInset,
                   child: Text(
                     '© OpenStreetMap',
                     style: TextStyle(
@@ -523,31 +525,19 @@ class _MapSalonCard extends StatelessWidget {
         .where((name) => name.isNotEmpty)
         .join(' · ');
     final price = salon.minPrice;
-    return Material(
-      color: palette.surface,
-      borderRadius: BorderRadius.circular(22),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border.all(
-              color: selected ? palette.accent : palette.border,
-              width: selected ? 1.6 : 1,
-            ),
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [
-              BoxShadow(
-                color: palette.shadow,
-                blurRadius: 24,
-                offset: const Offset(0, 12),
-              ),
-            ],
-          ),
+    return PremiumGlassPanel(
+      radius: 20,
+      glow: selected ? 1.0 : 0.65,
+      selected: selected,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(20),
           child: Row(
             children: [
               SizedBox(
-                width: 116,
+                width: 96,
                 height: double.infinity,
                 child: Hero(
                   tag: 'map-${salon.id}',
@@ -556,7 +546,7 @@ class _MapSalonCard extends StatelessWidget {
               ),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 11, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -569,13 +559,16 @@ class _MapSalonCard extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: text.titleSmall?.copyWith(
-                                fontSize: 14,
+                                color: Colors.white,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w800,
+                                letterSpacing: -0.1,
+                                height: 1.15,
                               ),
                             ),
                           ),
                           const SizedBox(width: 6),
-                          _MapRating(salon: salon, palette: palette),
+                          _MapRating(salon: salon),
                         ],
                       ),
                       const SizedBox(height: 2),
@@ -584,29 +577,31 @@ class _MapSalonCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: text.bodySmall?.copyWith(
-                          color: palette.muted,
-                          fontSize: 10,
+                          color: Colors.white.withValues(alpha: 0.62),
+                          fontSize: 9.5,
+                          height: 1.2,
                         ),
                       ),
                       if (pros.isNotEmpty) ...[
-                        const SizedBox(height: 4),
+                        const SizedBox(height: 3),
                         Row(
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.person_outline_rounded,
-                              color: palette.goldDeep,
-                              size: 12,
+                              color: PremiumColors.goldLight,
+                              size: 11,
                             ),
-                            const SizedBox(width: 4),
+                            const SizedBox(width: 3),
                             Expanded(
                               child: Text(
                                 pros,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  color: palette.goldDeep,
-                                  fontSize: 10,
+                                style: const TextStyle(
+                                  color: PremiumColors.goldLight,
+                                  fontSize: 9.5,
                                   fontWeight: FontWeight.w700,
+                                  height: 1.2,
                                 ),
                               ),
                             ),
@@ -617,21 +612,32 @@ class _MapSalonCard extends StatelessWidget {
                       Row(
                         children: [
                           if (price != null)
-                            Text(
-                              Formatters.price(price),
-                              style: text.titleSmall?.copyWith(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
+                            Expanded(
+                              child: Text(
+                                Formatters.price(price),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: text.titleSmall?.copyWith(
+                                  color: PremiumColors.goldLight,
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
                               ),
-                            ),
-                          const Spacer(),
+                            )
+                          else
+                            const Spacer(),
                           TextButton(
                             onPressed: onOpen,
                             style: TextButton.styleFrom(
-                              foregroundColor: palette.goldDeep,
-                              minimumSize: const Size(0, 34),
+                              foregroundColor: PremiumColors.goldLight,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              minimumSize: const Size(0, 28),
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                                horizontal: 7,
+                              ),
+                              textStyle: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                             child: const Text('Voir'),
@@ -640,14 +646,18 @@ class _MapSalonCard extends StatelessWidget {
                             FilledButton(
                               onPressed: onBook,
                               style: FilledButton.styleFrom(
-                                backgroundColor: palette.action,
-                                foregroundColor: palette.onAction,
-                                minimumSize: const Size(0, 34),
+                                backgroundColor: palette.accent,
+                                foregroundColor: palette.onAccent,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                minimumSize: const Size(0, 28),
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
+                                  horizontal: 10,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(10),
                                 ),
                                 textStyle: const TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 10.5,
                                   fontWeight: FontWeight.w800,
                                 ),
                               ),
@@ -668,10 +678,9 @@ class _MapSalonCard extends StatelessWidget {
 }
 
 class _MapRating extends StatelessWidget {
-  const _MapRating({required this.salon, required this.palette});
+  const _MapRating({required this.salon});
 
   final Salon salon;
-  final AppPalette palette;
 
   @override
   Widget build(BuildContext context) {
@@ -681,15 +690,15 @@ class _MapRating extends StatelessWidget {
       children: [
         Icon(
           hasReviews ? Icons.star_rounded : Icons.auto_awesome_rounded,
-          color: palette.accent,
-          size: 13,
+          color: PremiumColors.gold,
+          size: 12,
         ),
         const SizedBox(width: 2),
         Text(
           hasReviews ? salon.rating.toStringAsFixed(1) : context.tr('Nouveau'),
-          style: TextStyle(
-            color: palette.ink,
-            fontSize: 10,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 9.5,
             fontWeight: FontWeight.w800,
           ),
         ),

@@ -69,10 +69,6 @@ async def my_subscription(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     subscription = await service.get_subscription(db, user.id)
-    if subscription is None and user.role == Role.SALON_OWNER:
-        subscription = await service.ensure_trial(db, user)
-        await db.commit()
-        subscription = await service.get_subscription(db, user.id)
     return data_response(
         {
             "subscription": service.subscription_json(subscription) if subscription else None,

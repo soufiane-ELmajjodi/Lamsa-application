@@ -40,11 +40,11 @@ async def _service_counts(db: AsyncSession, department_ids: list[str]) -> dict:
 
 
 async def list_departments(db: AsyncSession, user: User, salon_id: str) -> list[dict]:
-    await assert_salon_access(db, salon_id, user)
+    salon = await assert_salon_access(db, salon_id, user)
     rows = (
         await db.scalars(
             select(Department)
-            .where(Department.salonId == salon_id)
+            .where(Department.salonId == salon.id)
             .order_by(Department.createdAt.asc())
         )
     ).all()
@@ -53,10 +53,10 @@ async def list_departments(db: AsyncSession, user: User, salon_id: str) -> list[
 
 
 async def create_department(db: AsyncSession, user: User, salon_id: str, payload) -> dict:
-    await assert_salon_access(db, salon_id, user)
+    salon = await assert_salon_access(db, salon_id, user)
     existing = await db.scalar(
         select(Department.id).where(
-            Department.salonId == salon_id,
+            Department.salonId == salon.id,
             func.lower(Department.name) == payload.name.lower(),
         )
     )
@@ -64,7 +64,7 @@ async def create_department(db: AsyncSession, user: User, salon_id: str, payload
         raise conflict("Un département porte déjà ce nom.")
     row = Department(
         id=cuid(),
-        salonId=salon_id,
+        salonId=salon.id,
         name=payload.name,
         description=payload.description or None,
         isActive=payload.isActive,

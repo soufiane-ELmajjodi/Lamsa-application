@@ -152,6 +152,14 @@ async def update_service(
         "isActive",
     ):
         if field in data:
+            # Explicit JSON null must not clear NOT NULL columns.
+            if data[field] is None and field in (
+                "name",
+                "price",
+                "durationMinutes",
+                "isActive",
+            ):
+                continue
             setattr(row, field, data[field])
     if "audience" in data and data["audience"] is not None:
         row.audience = Audience(data["audience"])
@@ -175,5 +183,7 @@ async def set_service_status(
     await db.flush()
     await _refresh_salon_min_price(db, row.salonId)
     await db.commit()
-    await db.refresh(row)
+    # Reload with the department relationship eager-loaded: accessing it on a
+    # refreshed instance triggers lazy IO and crashes in an AsyncSession.
+    row = await _load_service(db, row.id)
     return service_json(row)

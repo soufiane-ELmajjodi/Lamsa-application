@@ -597,6 +597,89 @@ abstract final class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       progressIndicatorTheme: ProgressIndicatorThemeData(color: palette.gold),
+      scrollbarTheme: ScrollbarThemeData(
+        thumbColor: WidgetStatePropertyAll(
+          palette.muted.withValues(alpha: 0.35),
+        ),
+        trackColor: const WidgetStatePropertyAll(Colors.transparent),
+        radius: const Radius.circular(8),
+        thickness: const WidgetStatePropertyAll(3),
+      ),
+      tooltipTheme: TooltipThemeData(
+        decoration: BoxDecoration(
+          color: palette.ink,
+          borderRadius: BorderRadius.circular(10),
+          boxShadow: [
+            BoxShadow(
+              color: palette.shadow,
+              blurRadius: 12,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        textStyle: TextStyle(
+          color: palette.isDark ? palette.background : Colors.white,
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        waitDuration: const Duration(milliseconds: 500),
+      ),
+      listTileTheme: ListTileThemeData(
+        iconColor: palette.muted,
+        textColor: palette.ink,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        minVerticalPadding: 0,
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? palette.onAccent
+              : palette.muted,
+        ),
+        trackColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? palette.accent
+              : palette.border,
+        ),
+        trackOutlineColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? palette.accent
+              : palette.border,
+        ),
+      ),
+      checkboxTheme: CheckboxThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? palette.accent
+              : Colors.transparent,
+        ),
+        checkColor: WidgetStatePropertyAll(palette.onAccent),
+        side: BorderSide(color: palette.border, width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(5)),
+      ),
+      radioTheme: RadioThemeData(
+        fillColor: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? palette.accent
+              : palette.muted,
+        ),
+      ),
+      sliderTheme: SliderThemeData(
+        activeTrackColor: palette.accent,
+        inactiveTrackColor: palette.beigeSoft,
+        thumbColor: palette.accent,
+        overlayColor: palette.accent.withValues(alpha: 0.12),
+        valueIndicatorColor: palette.accent,
+        valueIndicatorTextStyle: TextStyle(
+          color: palette.onAccent,
+          fontSize: 12,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(foregroundColor: palette.ink),
+      ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: FadeForwardsPageTransitionsBuilder(),

@@ -18,6 +18,8 @@ import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../utils/geo.dart';
+import '../widgets/liquid_glass.dart';
+import '../widgets/premium_profile_card.dart';
 import '../widgets/premium_widgets.dart';
 import '../widgets/rating_stars.dart';
 import '../widgets/service_category_icon.dart';
@@ -64,36 +66,10 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
     showDialog<void>(
       context: context,
       barrierColor: Colors.black,
-      builder: (dialogContext) {
-        return Dialog.fullscreen(
-          backgroundColor: Colors.black,
-          child: Stack(
-            children: [
-              PageView.builder(
-                controller: PageController(initialPage: initialIndex),
-                itemCount: images.length,
-                itemBuilder: (_, index) => InteractiveViewer(
-                  minScale: 1,
-                  maxScale: 4,
-                  child: Center(
-                    child: SalonImage(url: images[index], fit: BoxFit.contain),
-                  ),
-                ),
-              ),
-              PositionedDirectional(
-                top: 40,
-                end: 12,
-                child: IconButton.filled(
-                  tooltip: tr(dialogContext, 'Fermer'),
-                  style: IconButton.styleFrom(backgroundColor: Colors.black54),
-                  onPressed: () => Navigator.of(dialogContext).pop(),
-                  icon: const Icon(Icons.close_rounded, color: Colors.white),
-                ),
-              ),
-            ],
-          ),
-        );
-      },
+      builder: (dialogContext) => Dialog.fullscreen(
+        backgroundColor: Colors.black,
+        child: _GalleryViewer(images: images, initialIndex: initialIndex),
+      ),
     );
   }
 
@@ -402,27 +378,46 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
                           ),
                           const SizedBox(height: 12),
                           SizedBox(
-                            height: 40,
+                            height: 44,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: _slots.length,
                               separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 8),
-                              itemBuilder: (context, index) => ActionChip(
-                                label: Text(_slots[index].label),
-                                onPressed: () => startBookingFlow(
-                                  context,
-                                  salon,
-                                  service: salon.services.isNotEmpty
-                                      ? salon.services.first
-                                      : null,
-                                ),
-                                backgroundColor: palette.surface,
-                                side: BorderSide(color: palette.border),
-                                labelStyle: TextStyle(
-                                  color: palette.ink,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                                  const SizedBox(width: 10),
+                              // Liquid Glass slot pills.
+                              itemBuilder: (context, index) => LiquidGlass(
+                                radius: 20,
+                                blur: 14,
+                                glow: 0.22,
+                                frost: 0.12,
+                                padding: EdgeInsets.zero,
+                                child: Material(
+                                  color: Colors.transparent,
+                                  child: InkWell(
+                                    onTap: () => startBookingFlow(
+                                      context,
+                                      salon,
+                                      service: salon.services.isNotEmpty
+                                          ? salon.services.first
+                                          : null,
+                                    ),
+                                    borderRadius: BorderRadius.circular(20),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 16,
+                                      ),
+                                      child: Center(
+                                        child: Text(
+                                          _slots[index].label,
+                                          style: TextStyle(
+                                            color: palette.ink,
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -436,19 +431,27 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
                           ),
                           const SizedBox(height: 12),
                           SizedBox(
-                            height: 150,
+                            height: 166,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: images.length,
                               separatorBuilder: (_, _) =>
-                                  const SizedBox(width: 10),
+                                  const SizedBox(width: 12),
                               itemBuilder: (context, index) => GestureDetector(
                                 onTap: () => _openGallery(images, index),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(18),
-                                  child: SizedBox(
-                                    width: 210,
-                                    child: SalonImage(url: images[index]),
+                                // Each photo sits inside a Liquid Glass frame.
+                                child: LiquidGlass(
+                                  radius: 22,
+                                  blur: 14,
+                                  glow: 0.24,
+                                  frost: 0.06,
+                                  padding: const EdgeInsets.all(4),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(18),
+                                    child: SizedBox(
+                                      width: 210,
+                                      child: SalonImage(url: images[index]),
+                                    ),
                                   ),
                                 ),
                               ),
@@ -459,21 +462,66 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
                         SectionHeader(
                           eyebrow: 'PRESTATIONS',
                           title: 'Services & tarifs',
-                          subtitle:
-                              '${salon.services.length} soins disponibles',
+                          subtitle: salon.services.isEmpty
+                              ? null
+                              : '${salon.services.length} soins disponibles',
                         ),
                         const SizedBox(height: 12),
-                        for (final service in salon.services)
-                          _ServiceTile(
-                            service: service,
-                            onTap: appState.canBook
-                                ? () => startBookingFlow(
-                                    context,
-                                    salon,
-                                    service: service,
-                                  )
-                                : null,
-                          ),
+                        if (salon.services.isEmpty)
+                          LiquidGlass(
+                            radius: 20,
+                            blur: 16,
+                            glow: 0.24,
+                            frost: 0.08,
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  Icons.design_services_outlined,
+                                  color: palette.goldDeep,
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Aucune prestation',
+                                        style: text.labelLarge,
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'Ce salon n’a pas encore publié ses prestations.',
+                                        style: text.bodySmall?.copyWith(
+                                          color: palette.muted,
+                                          fontSize: 11.5,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          )
+                        else
+                          for (final service in salon.services)
+                            _ServiceTile(
+                              service: service,
+                              promotion: bestPromotionFor(
+                                salon.promotions,
+                                service.id,
+                                service.price,
+                              ),
+                              onTap: appState.canBook
+                                  ? () => startBookingFlow(
+                                      context,
+                                      salon,
+                                      service: service,
+                                    )
+                                  : null,
+                            ),
                         if (salon.professionals.isNotEmpty) ...[
                           const SizedBox(height: 28),
                           SectionHeader(
@@ -496,7 +544,7 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
                             ),
                           const SizedBox(height: 6),
                           SizedBox(
-                            height: 146,
+                            height: 154,
                             child: ListView.separated(
                               scrollDirection: Axis.horizontal,
                               itemCount: salon.professionals.length,
@@ -508,98 +556,121 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
                                   button: true,
                                   label:
                                       'Voir le profil de ${professional.name}',
-                                  child: Material(
-                                    color: palette.surface,
-                                    borderRadius: BorderRadius.circular(18),
-                                    child: InkWell(
-                                      borderRadius: BorderRadius.circular(18),
-                                      onTap: () {
-                                        Navigator.of(context).push(
-                                          MaterialPageRoute<void>(
-                                            builder: (_) =>
-                                                ProfessionalProfilePage(
-                                                  professionalId:
-                                                      professional.id,
-                                                  initialName:
-                                                      professional.name,
-                                                  initialAvatarUrl:
-                                                      professional.avatarUrl,
-                                                ),
-                                          ),
-                                        );
-                                      },
-                                      child: Container(
-                                        width: 138,
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          border: Border.all(
-                                            color: palette.border,
-                                          ),
+                                  // Premium dark glass professional card.
+                                  child: SizedBox(
+                                    width: 138,
+                                    child: DarkGlassCard(
+                                      radius: 20,
+                                      blur: 14,
+                                      padding: EdgeInsets.zero,
+                                      child: Material(
+                                        color: Colors.transparent,
+                                        child: InkWell(
                                           borderRadius: BorderRadius.circular(
-                                            18,
+                                            20,
                                           ),
-                                        ),
-                                        child: Column(
-                                          children: [
-                                            AppAvatar(
-                                              label: Formatters.initials(
-                                                professional.name,
-                                              ),
-                                              imageUrl: professional.avatarUrl,
-                                              size: 46,
-                                              ring: true,
-                                            ),
-                                            const SizedBox(height: 8),
-                                            material.Text(
-                                              professional.name,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: text.labelLarge?.copyWith(
-                                                color: palette.ink,
-                                                fontSize: 11.5,
-                                              ),
-                                            ),
-                                            material.Text(
-                                              professional.role,
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                              style: text.bodySmall?.copyWith(
-                                                fontSize: 9.5,
-                                              ),
-                                            ),
-                                            const Spacer(),
-                                            if (professional.reviewCount > 0)
-                                              RatingStars(
-                                                rating:
-                                                    professional.rating ?? 0,
-                                                reviewCount:
-                                                    professional.reviewCount,
-                                                size: 10,
-                                              )
-                                            else
-                                              Container(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 2,
+                                          onTap: () {
+                                            Navigator.of(context).push(
+                                              MaterialPageRoute<void>(
+                                                builder: (_) =>
+                                                    ProfessionalProfilePage(
+                                                      professionalId:
+                                                          professional.id,
+                                                      initialName:
+                                                          professional.name,
+                                                      initialAvatarUrl:
+                                                          professional
+                                                              .avatarUrl,
                                                     ),
-                                                decoration: BoxDecoration(
-                                                  color: palette.gold,
-                                                  borderRadius:
-                                                      BorderRadius.circular(
-                                                        20,
+                                              ),
+                                            );
+                                          },
+                                          child: Padding(
+                                            padding: const EdgeInsets.all(12),
+                                            child: Column(
+                                              children: [
+                                                GradientRingAvatar(
+                                                  label: Formatters.initials(
+                                                    professional.name,
+                                                  ),
+                                                  imageUrl:
+                                                      professional.avatarUrl,
+                                                  size: 48,
+                                                  ringWidth: 2,
+                                                  glow: 0.5,
+                                                ),
+                                                const SizedBox(height: 8),
+                                                material.Text(
+                                                  professional.name,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                  style: text.labelLarge
+                                                      ?.copyWith(
+                                                        color: Colors.white,
+                                                        fontSize: 11.5,
+                                                        fontWeight:
+                                                            FontWeight.w700,
                                                       ),
                                                 ),
-                                                child: Text(
-                                                  'Nouveau',
-                                                  style: TextStyle(
-                                                    color: palette.onGold,
-                                                    fontSize: 8.5,
-                                                    fontWeight: FontWeight.w900,
-                                                  ),
+                                                const SizedBox(height: 1),
+                                                material.Text(
+                                                  professional.role,
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  textAlign: TextAlign.center,
+                                                  style: text.bodySmall
+                                                      ?.copyWith(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                              alpha: 0.62,
+                                                            ),
+                                                        fontSize: 9.5,
+                                                      ),
                                                 ),
-                                              ),
-                                          ],
+                                                const Spacer(),
+                                                if (professional.reviewCount >
+                                                    0)
+                                                  RatingStars(
+                                                    rating:
+                                                        professional.rating ??
+                                                        0,
+                                                    reviewCount: professional
+                                                        .reviewCount,
+                                                    size: 10,
+                                                    onDark: true,
+                                                  )
+                                                else
+                                                  Container(
+                                                    padding:
+                                                        const EdgeInsets.symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 2,
+                                                        ),
+                                                    decoration: BoxDecoration(
+                                                      color:
+                                                          PremiumColors.gold,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                            20,
+                                                          ),
+                                                    ),
+                                                    child: const Text(
+                                                      'Nouveau',
+                                                      style: TextStyle(
+                                                        color:
+                                                            PremiumColors.ink,
+                                                        fontSize: 8.5,
+                                                        fontWeight:
+                                                            FontWeight.w900,
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -630,33 +701,63 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
 
   Widget _buildQuickActions(BuildContext context) {
     final palette = AppPalette.of(context);
+    // Natural one-line height of a label (adapts to the user's text scale).
+    final labelHeight = MediaQuery.textScalerOf(context).scale(16);
+    // Fixed inner height shared by the four pills: same dimensions as the
+    // original icon-over-label layout (20 icon + 5 gap + label + 13 padding
+    // top and bottom), so every pill keeps the same height on every screen.
+    final pillInnerHeight = 13 + 20 + 5 + labelHeight + 13;
+
     Widget action(IconData icon, String label, VoidCallback onTap) {
       return Expanded(
-        child: Material(
-          color: palette.surface,
-          borderRadius: BorderRadius.circular(16),
-          child: InkWell(
-            onTap: onTap,
-            borderRadius: BorderRadius.circular(16),
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              decoration: BoxDecoration(
-                border: Border.all(color: palette.border),
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Column(
-                children: [
-                  Icon(icon, color: palette.goldDeep, size: 20),
-                  const SizedBox(height: 5),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      color: palette.ink,
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
+        // Liquid Glass pill for each quick action (Itinéraire, Appeler,
+        // Message, Partager): translucent frosted surface with a lit border.
+        child: LiquidGlass(
+          radius: 18,
+          blur: 18,
+          glow: 0.32,
+          frost: 0.14,
+          padding: EdgeInsets.zero,
+          // The Stack in LiquidGlass gives loose constraints: the SizedBox
+          // fills the pill and the Center places the icon + label block in
+          // the exact middle, both horizontally and vertically.
+          child: SizedBox(
+            height: pillInnerHeight,
+            width: double.infinity,
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(18),
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 13),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Icon(icon, color: palette.goldDeep, size: 20),
+                        const SizedBox(height: 5),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.center,
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            softWrap: false,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: palette.ink,
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
           ),
@@ -742,13 +843,13 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
               : 'Ouvert ${salon.openingHours}',
         ),
         const SizedBox(height: 12),
-        Container(
+        // "Quand nous trouver" on a Liquid Glass panel.
+        LiquidGlass(
+          radius: 22,
+          blur: 20,
+          glow: 0.32,
+          frost: 0.14,
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            border: Border.all(color: palette.border),
-            borderRadius: BorderRadius.circular(20),
-          ),
           child: hours.isEmpty
               ? Text(
                   salon.openingHours.isEmpty
@@ -827,13 +928,13 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
       children: [
         SectionHeader(eyebrow: 'ADRESSE', title: 'Nous rendre visite'),
         const SizedBox(height: 12),
-        Container(
-          decoration: BoxDecoration(
-            color: palette.surface,
-            border: Border.all(color: palette.border),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          clipBehavior: Clip.antiAlias,
+        // "Nous rendre visite" on a Liquid Glass panel (map clipped by glass).
+        LiquidGlass(
+          radius: 22,
+          blur: 20,
+          glow: 0.32,
+          frost: 0.14,
+          padding: EdgeInsets.zero,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -901,13 +1002,13 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
               : '${salon.reviewCount} avis vérifiés',
         ),
         const SizedBox(height: 12),
-        Container(
+        // Reviews panel on Liquid Glass.
+        LiquidGlass(
+          radius: 22,
+          blur: 20,
+          glow: 0.32,
+          frost: 0.14,
           padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            color: palette.surface,
-            border: Border.all(color: palette.border),
-            borderRadius: BorderRadius.circular(22),
-          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1054,7 +1155,7 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
                       ),
                       child: const Text('Voir sur Google Maps'),
                     )
-                  : !appState.canBook
+                  : !appState.canBook || !salon.isBookable
                   ? Container(
                       height: 52,
                       alignment: Alignment.center,
@@ -1065,7 +1166,9 @@ class _SalonDetailPageState extends State<SalonDetailPage> {
                         border: Border.all(color: palette.border),
                       ),
                       child: Text(
-                        'Réservation réservée aux clients',
+                        appState.canBook
+                            ? 'Prestations bientôt disponibles'
+                            : 'Réservation réservée aux clients',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: palette.muted,
@@ -1167,9 +1270,10 @@ class _CircleButton extends StatelessWidget {
 }
 
 class _ServiceTile extends StatelessWidget {
-  const _ServiceTile({required this.service, this.onTap});
+  const _ServiceTile({required this.service, this.promotion, this.onTap});
 
   final Service service;
+  final SalonPromotion? promotion;
 
   /// Null for provider accounts: services are shown as information only.
   final VoidCallback? onTap;
@@ -1179,59 +1283,126 @@ class _ServiceTile extends StatelessWidget {
     final palette = AppPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Material(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(18),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Container(
-            padding: const EdgeInsets.all(15),
-            decoration: BoxDecoration(
-              border: Border.all(color: palette.border),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
-              children: [
-                ServiceGlyphBadge(
-                  kind: serviceKindForName(service.name),
-                  size: 40,
-                  radius: 12,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.only(bottom: 12),
+      // Service & price row on a Liquid Glass surface.
+      child: LiquidGlass(
+        radius: 20,
+        blur: 16,
+        glow: 0.24,
+        frost: 0.08,
+        padding: EdgeInsets.zero,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.all(15),
+              child: Row(
+                children: [
+                  ServiceGlyphBadge(
+                    kind: serviceKindForName(service.name),
+                    size: 40,
+                    radius: 12,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          service.name,
+                          style: text.titleSmall?.copyWith(fontSize: 13.5),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          Formatters.duration(service.durationMin),
+                          style: text.bodySmall?.copyWith(fontSize: 11),
+                        ),
+                        if (promotion != null) ...[
+                          const SizedBox(height: 5),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 2.5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.gold.withValues(
+                                alpha: palette.isDark ? 0.24 : 0.14,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.local_offer_rounded,
+                                  color: palette.goldDeep,
+                                  size: 10,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: material.Text(
+                                    '${promotion!.title} · ${promotion!.valueLabel}',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      color: palette.goldDeep,
+                                      fontSize: 10,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        service.name,
-                        style: text.titleSmall?.copyWith(fontSize: 13.5),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        Formatters.duration(service.durationMin),
-                        style: text.bodySmall?.copyWith(fontSize: 11),
-                      ),
+                      if (promotion != null) ...[
+                        Text(
+                          Formatters.price(
+                            promotion!.priceFor(service.price),
+                          ),
+                          style: text.titleSmall?.copyWith(
+                            color: palette.goldDeep,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 1),
+                        Text(
+                          Formatters.price(service.price),
+                          style: text.bodySmall?.copyWith(
+                            color: palette.muted,
+                            fontSize: 10,
+                            decoration: TextDecoration.lineThrough,
+                          ),
+                        ),
+                      ] else
+                        Text(
+                          Formatters.price(service.price),
+                          style: text.titleSmall?.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                     ],
                   ),
-                ),
-                Text(
-                  Formatters.price(service.price),
-                  style: text.titleSmall?.copyWith(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                if (onTap != null) ...[
-                  const SizedBox(width: 8),
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    color: palette.goldDeep,
-                    size: 13,
-                  ),
+                  if (onTap != null) ...[
+                    const SizedBox(width: 8),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      color: palette.goldDeep,
+                      size: 13,
+                    ),
+                  ],
                 ],
-              ],
+              ),
             ),
           ),
         ),
@@ -1282,6 +1453,57 @@ class _SalonMap extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ],
+    );
+  }
+}
+
+class _GalleryViewer extends StatefulWidget {
+  const _GalleryViewer({required this.images, required this.initialIndex});
+
+  final List<String> images;
+  final int initialIndex;
+
+  @override
+  State<_GalleryViewer> createState() => _GalleryViewerState();
+}
+
+class _GalleryViewerState extends State<_GalleryViewer> {
+  late final PageController _controller = PageController(
+    initialPage: widget.initialIndex,
+  );
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        PageView.builder(
+          controller: _controller,
+          itemCount: widget.images.length,
+          itemBuilder: (_, index) => InteractiveViewer(
+            minScale: 1,
+            maxScale: 4,
+            child: Center(
+              child: SalonImage(url: widget.images[index], fit: BoxFit.contain),
+            ),
+          ),
+        ),
+        PositionedDirectional(
+          top: 40,
+          end: 12,
+          child: IconButton.filled(
+            tooltip: tr(context, 'Fermer'),
+            style: IconButton.styleFrom(backgroundColor: Colors.black54),
+            onPressed: () => Navigator.of(context).pop(),
+            icon: const Icon(Icons.close_rounded, color: Colors.white),
+          ),
         ),
       ],
     );

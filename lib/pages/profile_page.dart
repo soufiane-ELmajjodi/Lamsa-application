@@ -7,12 +7,14 @@ import '../models/user.dart';
 import '../services/api_client.dart';
 import '../services/auth_service.dart';
 import '../state/app_state.dart';
+import '../state/favorites_inbox.dart';
+import '../state/messages_inbox.dart';
 import '../state/notifications_inbox.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/liquid_glass.dart';
-import '../widgets/premium_widgets.dart';
+import '../widgets/premium_profile_card.dart';
 import '../widgets/section_header.dart';
 import 'admin_subscriptions_page.dart';
 import 'auth/login_page.dart';
@@ -24,7 +26,6 @@ import 'edit_profile_page.dart';
 import 'favorites_page.dart';
 import 'notifications_page.dart';
 import 'settings_page.dart';
-import 'subscription_page.dart';
 
 class ProfilePage extends StatelessWidget {
   const ProfilePage({super.key});
@@ -137,10 +138,21 @@ class ProfilePage extends StatelessWidget {
   }
 
   List<Widget> _buildLoggedIn(BuildContext context, User user) {
-    final palette = AppPalette.of(context);
     final text = Theme.of(context).textTheme;
     final bookings = appState.bookings.length;
     final favorites = appState.favorites.length;
+    // Providers cannot book: their Réservations entry must open the salon's
+    // customer requests in the professional space, like MainShell does.
+    void openBookings() {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => user.isProvider
+              ? const CoiffeurPage(focusBookings: true)
+              : const BookingsPage(),
+        ),
+      );
+    }
+
     return [
       LiquidGlass(
         radius: 22,
@@ -148,8 +160,14 @@ class ProfilePage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
         child: Row(
           children: [
-            Text('Profil', style: text.headlineMedium?.copyWith(fontSize: 30)),
-            const Spacer(),
+            Expanded(
+              child: Text(
+                'Profil',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: text.headlineMedium?.copyWith(fontSize: 30),
+              ),
+            ),
             IconButton(
               tooltip: context.tr('Modifier mon profil'),
               onPressed: () => Navigator.of(context).push(
@@ -168,107 +186,134 @@ class ProfilePage extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 14),
-      LiquidGlass(
-        tinted: true,
-        radius: 26,
-        blur: 22,
-        glow: 0.55,
-        frost: 0.08,
+      DarkGlassCard(
+        radius: 28,
         padding: const EdgeInsets.all(20),
-        child: Column(
-          children: [
-            Row(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 290;
+            final roleBadge = Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: PremiumColors.gold.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: PremiumColors.gold.withValues(alpha: 0.34),
+                ),
+              ),
+              child: Text(
+                user.role.label,
+                style: const TextStyle(
+                  color: PremiumColors.goldLight,
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.25,
+                ),
+              ),
+            );
+            return Column(
               children: [
-                _EditableAvatar(user: user),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        user.name,
-                        style: text.titleLarge?.copyWith(
-                          color: palette.isDark ? palette.ink : Colors.white,
-                          fontSize: 19,
-                        ),
+                Row(
+                  children: [
+                    _EditableAvatar(user: user),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            user.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.titleLarge?.copyWith(
+                              color: Colors.white,
+                              fontSize: 19,
+                              fontWeight: FontWeight.w800,
+                              height: 1.18,
+                            ),
+                          ),
+                          const SizedBox(height: 3),
+                          if (user.email.isNotEmpty)
+                            Text(
+                              user.email,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.66),
+                                fontSize: 12,
+                              ),
+                            ),
+                          if (user.phone != null && user.phone!.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              user.phone!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(
+                                color: Colors.white.withValues(alpha: 0.52),
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                          if (compact) ...[
+                            const SizedBox(height: 8),
+                            roleBadge,
+                          ],
+                        ],
                       ),
-                      const SizedBox(height: 3),
-                      if (user.email.isNotEmpty)
-                        Text(
-                          user.email,
-                          style: text.bodySmall?.copyWith(
-                            color: palette.isDark
-                                ? palette.ink.withValues(alpha: 0.65)
-                                : Colors.white60,
-                            fontSize: 12,
-                          ),
-                        ),
-                      if (user.phone != null && user.phone!.isNotEmpty) ...[
-                        const SizedBox(height: 2),
-                        Text(
-                          user.phone!,
-                          style: text.bodySmall?.copyWith(
-                            color: palette.isDark
-                                ? palette.ink.withValues(alpha: 0.55)
-                                : Colors.white54,
-                            fontSize: 11.5,
-                          ),
-                        ),
-                      ],
+                    ),
+                    if (!compact) ...[
+                      const SizedBox(width: 8),
+                      roleBadge,
                     ],
-                  ),
+                  ],
                 ),
+                const SizedBox(height: 18),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
+                  height: 1,
+                  margin: const EdgeInsets.only(bottom: 12),
                   decoration: BoxDecoration(
-                    color: palette.gold.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    user.role.label,
-                    style: TextStyle(
-                      color: palette.gold,
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w800,
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.transparent,
+                        Colors.white.withValues(alpha: 0.14),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
+                ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _Stat(
+                        value: '$bookings',
+                        label: 'Réservations',
+                        onTap: openBookings,
+                        onDark: true,
+                      ),
+                    ),
+                    Container(
+                      width: 1,
+                      height: 34,
+                      color: Colors.white.withValues(alpha: 0.13),
+                    ),
+                    Expanded(
+                      child: _Stat(
+                        value: '$favorites',
+                        label: 'Favoris',
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => const FavoritesPage(),
+                          ),
+                        ),
+                        onDark: true,
+                      ),
+                    ),
+                  ],
                 ),
               ],
-            ),
-            const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: _Stat(
-                    value: '$bookings',
-                    label: 'Réservations',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const BookingsPage()),
-                    ),
-                  ),
-                ),
-                Container(
-                  width: 1,
-                  height: 34,
-                  color: palette.isDark
-                      ? palette.border
-                      : Colors.white.withValues(alpha: 0.12),
-                ),
-                Expanded(
-                  child: _Stat(
-                    value: '$favorites',
-                    label: 'Favoris',
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute(builder: (_) => const FavoritesPage()),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ],
+            );
+          },
         ),
       ),
       const SizedBox(height: 24),
@@ -277,15 +322,17 @@ class ProfilePage extends StatelessWidget {
       _MenuTile(
         icon: Icons.calendar_month_rounded,
         title: 'Mes réservations',
-        subtitle: '$bookings rendez-vous',
-        onTap: () =>
-            Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => const BookingsPage())),
+        subtitle: user.isProvider ? 'Demandes de vos clients' : '$bookings rendez-vous',
+        onTap: openBookings,
       ),
       _MenuTile(
         icon: Icons.favorite_rounded,
         title: 'Mes favoris',
         subtitle: '$favorites adresse${favorites > 1 ? 's' : ''}',
+        trailing: _UnreadMenuTrailing(
+          listenable: favoritesInbox,
+          countOf: () => favoritesInbox.unreadCount,
+        ),
         onTap: () =>
             Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const FavoritesPage())),
@@ -294,41 +341,9 @@ class ProfilePage extends StatelessWidget {
         icon: Icons.notifications_none_rounded,
         title: 'Notifications',
         subtitle: 'Réservations, messages et avis',
-        trailing: ListenableBuilder(
+        trailing: _UnreadMenuTrailing(
           listenable: notificationsInbox,
-          builder: (context, _) {
-            final count = notificationsInbox.unreadCount;
-            return Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (count > 0)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: AppPalette.of(context).gold,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      count > 99 ? '99+' : '$count',
-                      style: TextStyle(
-                        color: AppPalette.of(context).onGold,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                const SizedBox(width: 8),
-                Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  color: AppPalette.of(context).muted,
-                  size: 14,
-                ),
-              ],
-            );
-          },
+          countOf: () => notificationsInbox.unreadCount,
         ),
         onTap: () => Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const NotificationsPage())),
@@ -337,6 +352,10 @@ class ProfilePage extends StatelessWidget {
         icon: Icons.forum_outlined,
         title: 'Mes messages',
         subtitle: 'Vos conversations avec les salons',
+        trailing: _UnreadMenuTrailing(
+          listenable: messagesInbox,
+          countOf: () => messagesInbox.unreadCount,
+        ),
         onTap: () => Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const ConversationsPage())),
       ),
@@ -357,14 +376,6 @@ class ProfilePage extends StatelessWidget {
           subtitle: 'Gérez votre salon et votre équipe',
           onTap: () => Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => const CoiffeurPage())),
-        ),
-        _MenuTile(
-          icon: Icons.workspace_premium_outlined,
-          title: 'Mon abonnement',
-          subtitle: 'Choisir un plan et voir toutes les fonctionnalités',
-          onTap: () => Navigator.of(
-            context,
-          ).push(MaterialPageRoute(builder: (_) => const SubscriptionPage())),
         ),
       ],
       if (user.isAdmin)
@@ -424,42 +435,101 @@ class ProfilePage extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.value, required this.label, required this.onTap});
+  const _Stat({
+    required this.value,
+    required this.label,
+    required this.onTap,
+    this.onDark = false,
+  });
 
   final String value;
   final String label;
   final VoidCallback onTap;
 
+  /// Always-light text for the premium dark glass profile card.
+  final bool onDark;
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final onDark = palette.isDark ? palette.ink : Colors.white;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(14),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Column(
-          children: [
-            Text(
-              value,
-              style: TextStyle(
-                color: onDark,
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
+    final foreground = onDark
+        ? Colors.white
+        : (palette.isDark ? palette.ink : Colors.white);
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              Text(
+                value,
+                style: TextStyle(
+                  color: foreground,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w800,
+                ),
               ),
-            ),
-            Text(
-              label,
-              style: TextStyle(
-                color: onDark.withValues(alpha: 0.6),
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
+              Text(
+                label,
+                style: TextStyle(
+                  color: foreground.withValues(alpha: 0.6),
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
+    );
+  }
+}
+
+/// Unread pill + chevron shown at the end of a profile menu row.
+class _UnreadMenuTrailing extends StatelessWidget {
+  const _UnreadMenuTrailing({required this.listenable, required this.countOf});
+
+  final Listenable listenable;
+  final int Function() countOf;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    return ListenableBuilder(
+      listenable: listenable,
+      builder: (context, _) {
+        final count = countOf();
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (count > 0)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: palette.gold,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  count > 99 ? '99+' : '$count',
+                  style: TextStyle(
+                    color: palette.onGold,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.arrow_forward_ios_rounded,
+              color: palette.muted,
+              size: 14,
+            ),
+          ],
+        );
+      },
     );
   }
 }
@@ -560,15 +630,15 @@ class _EditableAvatarState extends State<_EditableAvatar> {
 
   Future<void> _pick() async {
     if (_busy) return;
-    final picked = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      imageQuality: 85,
-      maxWidth: 1200,
-      maxHeight: 1200,
-    );
-    if (picked == null || !mounted) return;
     setState(() => _busy = true);
     try {
+      final picked = await ImagePicker().pickImage(
+        source: ImageSource.gallery,
+        imageQuality: 85,
+        maxWidth: 1200,
+        maxHeight: 1200,
+      );
+      if (picked == null || !mounted) return;
       final bytes = await picked.readAsBytes();
       await appState.uploadAvatar(
         bytes: bytes,
@@ -630,40 +700,54 @@ class _EditableAvatarState extends State<_EditableAvatar> {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     return GestureDetector(
       onTap: _busy ? null : _openSheet,
       child: Stack(
+        clipBehavior: Clip.none,
         children: [
-          AppAvatar(
+          GradientRingAvatar(
             label: widget.user.initials,
             imageUrl: widget.user.avatarUrl,
-            size: 62,
-            ring: true,
+            size: 70,
           ),
           Positioned(
-            right: -2,
-            bottom: -2,
+            right: -1,
+            bottom: -1,
             child: Container(
-              width: 24,
-              height: 24,
+              width: 25,
+              height: 25,
               decoration: BoxDecoration(
-                color: palette.accent,
                 shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    PremiumColors.goldLight,
+                    PremiumColors.blueLight,
+                  ],
+                ),
+                border: Border.all(color: PremiumColors.ink, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.35),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
               alignment: Alignment.center,
               child: _busy
-                  ? SizedBox(
-                      width: 12,
-                      height: 12,
+                  ? const SizedBox(
+                      width: 11,
+                      height: 11,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: palette.onAccent,
+                        color: PremiumColors.ink,
                       ),
                     )
-                  : Icon(
+                  : const Icon(
                       Icons.photo_camera_outlined,
-                      color: palette.onAccent,
+                      color: PremiumColors.ink,
                       size: 13,
                     ),
             ),

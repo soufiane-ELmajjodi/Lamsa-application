@@ -28,6 +28,7 @@ class _OwnerAddBranchPageState extends State<OwnerAddBranchPage> {
   List<CityOption> _cities = const [];
   String? _cityId;
   bool _loadingCities = true;
+  bool _citiesError = false;
   bool _saving = false;
   String? _error;
 
@@ -46,6 +47,12 @@ class _OwnerAddBranchPageState extends State<OwnerAddBranchPage> {
   }
 
   Future<void> _loadCities() async {
+    if (mounted) {
+      setState(() {
+        _loadingCities = true;
+        _citiesError = false;
+      });
+    }
     try {
       final cities = await _tools.cities();
       if (!mounted) return;
@@ -55,7 +62,10 @@ class _OwnerAddBranchPageState extends State<OwnerAddBranchPage> {
       });
     } catch (_) {
       if (!mounted) return;
-      setState(() => _loadingCities = false);
+      setState(() {
+        _loadingCities = false;
+        _citiesError = true;
+      });
     }
   }
 
@@ -80,11 +90,13 @@ class _OwnerAddBranchPageState extends State<OwnerAddBranchPage> {
       );
       if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (error) {
+      if (!mounted) return;
       setState(() {
         _saving = false;
         _error = error.message;
       });
     } catch (_) {
+      if (!mounted) return;
       setState(() {
         _saving = false;
         _error = 'Impossible de créer cet établissement.';
@@ -143,6 +155,23 @@ class _OwnerAddBranchPageState extends State<OwnerAddBranchPage> {
                     ? null
                     : (value) => setState(() => _cityId = value),
               ),
+              if (_citiesError) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Impossible de charger les villes.',
+                        style: TextStyle(color: palette.danger, fontSize: 12),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _loadCities,
+                      child: const Text('Réessayer'),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               TextField(
                 controller: _phone,

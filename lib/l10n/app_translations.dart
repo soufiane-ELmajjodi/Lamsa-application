@@ -30,6 +30,10 @@ const Map<String, ({String en, String ar})> kStrings = {
     ar: 'غير العملاء لي يقدرو يعيطو على المهنيين.',
   ),
   'Gérer mon salon': (en: 'Manage my salon', ar: 'سيّر الصالون ديالك'),
+  'Tous les outils sont inclus gratuitement.': (
+    en: 'All tools are included for free.',
+    ar: 'جميع الأدوات متوفرة بالمجان.',
+  ),
 
   // ── Common actions ───────────────────────────────────────────────────────
   'Réessayer': (en: 'Try again', ar: 'عاود المحاولة'),
@@ -53,6 +57,11 @@ const Map<String, ({String en, String ar})> kStrings = {
   'Découvrir': (en: 'Discover', ar: 'اكتشف'),
   'Réserver': (en: 'Book', ar: 'احجز'),
   'Réserver maintenant': (en: 'Book now', ar: 'احجز دابا'),
+  'Bientôt': (en: 'Soon', ar: 'قريباً'),
+  'Prestations bientôt disponibles': (
+    en: 'Services coming soon',
+    ar: 'الخدمات قريباً',
+  ),
   'Envoyer le lien': (en: 'Send the link', ar: 'صيفط الرابط'),
   'Publier mon avis': (en: 'Publish my review', ar: 'نشر التقييم'),
   'Partager': (en: 'Share', ar: 'شارك'),
@@ -283,6 +292,17 @@ const Map<String, ({String en, String ar})> kStrings = {
     ar: 'اختار الخدمة ديالك',
   ),
   'Aucune prestation': (en: 'No services', ar: 'ما كاينش خدمات'),
+  'Promotion en cours': (en: 'Current promotion', ar: 'عرض خاص دابا'),
+  'Promotion appliquée': (en: 'Promotion applied', ar: 'العرض مطبق'),
+  'Prix initial': (en: 'Original price', ar: 'الثمن الأصلي'),
+  'Offre valable sur toutes les prestations': (
+    en: 'Valid on all services',
+    ar: 'صالح على جميع الخدمات',
+  ),
+  'Offre valable sur cette prestation': (
+    en: 'Valid on this service',
+    ar: 'صالح على هاد الخدمة',
+  ),
   'Ce salon n’a pas encore publié ses prestations.': (
     en: 'This salon has not published its services yet.',
     ar: 'هاد الصالون ما نشرش الخدمات ديالو دابا.',
@@ -393,6 +413,15 @@ const Map<String, ({String en, String ar})> kStrings = {
 
   // ── Bookings ─────────────────────────────────────────────────────────────
   'Mes réservations': (en: 'My bookings', ar: 'الحجوزات ديالي'),
+  'Mes favoris': (en: 'My favorites', ar: 'المفضلة ديالي'),
+  'Demandes de vos clients': (
+    en: 'Your clients’ requests',
+    ar: 'طلبات العملاء ديالك',
+  ),
+  'Réservations, messages et avis': (
+    en: 'Bookings, messages and reviews',
+    ar: 'الحجوزات، الرسائل والتقييمات',
+  ),
   'Vos rendez-vous, au même endroit': (
     en: 'Your appointments, all in one place',
     ar: 'المواعيد ديالك، فبلاصة وحدة',
@@ -462,6 +491,24 @@ const Map<String, ({String en, String ar})> kStrings = {
   'Clair': (en: 'Light', ar: 'فاتح'),
   'Sombre': (en: 'Dark', ar: 'غامق'),
   'Espace professionnel': (en: 'Professional space', ar: 'المجال المهني'),
+  'Mon abonnement': (en: 'My subscription', ar: 'الاشتراك ديالي'),
+  'Choisir un plan et voir toutes les fonctionnalités': (
+    en: 'Choose a plan and see all features',
+    ar: 'اختار صيغة وشوف جميع المميزات',
+  ),
+  'Administration Lamsa': (
+    en: 'Lamsa administration',
+    ar: 'إدارة لامسة',
+  ),
+  'Comptes, plans, méthodes et paiements': (
+    en: 'Accounts, plans, methods and payments',
+    ar: 'الحسابات، الصيغ، طرق الدفع والأداءات',
+  ),
+  'Photo de profil': (en: 'Profile photo', ar: 'صورة الملف الشخصي'),
+  'Ajoutez ou remplacez votre photo.': (
+    en: 'Add or replace your photo.',
+    ar: 'زيد أو بدّل الصورة ديالك.',
+  ),
   'Gérez votre salon et votre équipe': (
     en: 'Manage your salon and your team',
     ar: 'سيّر الصالون والفريق ديالك',
@@ -1246,6 +1293,31 @@ const Map<String, ({String en, String ar})> kStrings = {
     en: 'Sign in to save your favorite salons.',
     ar: 'دخل باش تسجل الصالونات المفضلة ديالك.',
   ),
+  'Story': (en: 'Story', ar: 'ستوري'),
+  'Post': (en: 'Post', ar: 'بوست'),
+  'Débloquer': (en: 'Unlock', ar: 'فتح'),
+  'SALON': (en: 'SALON', ar: 'الصالون'),
+  'Légende (facultatif)': (en: 'Caption (optional)', ar: 'الكابسيون (اختياري)'),
+  'Légende': (en: 'Caption', ar: 'الكابسيون'),
+  'Département': (en: 'Department', ar: 'القسم'),
+  'Aucun département': (en: 'No department', ar: 'بلا قسم'),
+  'Confirmer le mot de passe': (en: 'Confirm password', ar: 'أكد كلمة السر'),
+  'E-mail ou téléphone': (en: 'Email or phone', ar: 'الإيميل ولا التيليفون'),
+  'E-mail ou téléphone requis': (
+    en: 'Email or phone required',
+    ar: 'الإيميل ولا التيليفون مطلوب',
+  ),
+  'E-mail ou numéro marocain invalide': (
+    en: 'Invalid email or Moroccan number',
+    ar: 'الإيميل ولا الرقم المغربي ماشي صحيح',
+  ),
+  'Nouveau mot de passe': (en: 'New password', ar: 'كلمة السر الجديدة'),
+  'Impossible de retirer la photo.': (
+    en: 'Could not remove the photo.',
+    ar: 'ما قدرناش نحيدو الصورة.',
+  ),
+  'rendez-vous à venir': (en: 'upcoming appointments', ar: 'مواعيد جاية'),
+  '24h/24': (en: 'Open 24/7', ar: '24 ساعة على 24'),
 };
 
 /// Patterns for strings that embed runtime data (counts, names, prices…).
@@ -1277,6 +1349,13 @@ final List<_TranslationPattern> _patterns = [
     return switch (lang) {
       'en' => n == 1 ? '1 booking' : '$n bookings',
       _ => n == 1 ? 'حجز واحد' : '${m[1]} حجوزات',
+    };
+  }),
+  _TranslationPattern(RegExp(r'^(\d+) rendez-vous$'), (m, lang, l) {
+    final n = int.parse(m[1]!);
+    return switch (lang) {
+      'en' => n == 1 ? '1 appointment' : '$n appointments',
+      _ => n == 1 ? 'موعد واحد' : '${m[1]} مواعيد',
     };
   }),
   _TranslationPattern(RegExp(r'^(\d+) notifications?$'), (m, lang, l) {
@@ -1314,7 +1393,7 @@ final List<_TranslationPattern> _patterns = [
       _ => n == 1 ? 'تقييم واحد' : '${m[1]} تقييم',
     };
   }),
-  _TranslationPattern(RegExp(r'^(\d+) avis vérifiés$'), (m, lang, l) {
+  _TranslationPattern(RegExp(r'^(\d+) avis vérifiés?$'), (m, lang, l) {
     final n = int.parse(m[1]!);
     return switch (lang) {
       'en' => n == 1 ? '1 verified review' : '$n verified reviews',
@@ -1498,17 +1577,17 @@ final List<_TranslationPattern> _patterns = [
     },
   ),
   _TranslationPattern(
-    RegExp(r'^(.+) chez (.+)\.$'),
-    (m, lang, l) => switch (lang) {
-      'en' => '${m[1]} at ${m[2]}.',
-      _ => '${m[1]} عند ${m[2]}.',
-    },
-  ),
-  _TranslationPattern(
     RegExp(r'^Partagez votre expérience chez (.+) et aidez la communauté\.$'),
     (m, lang, l) => switch (lang) {
       'en' => 'Share your experience at ${m[1]} and help the community.',
       _ => 'شارك تجربتك عند ${m[1]} وعاون المجتمع.',
+    },
+  ),
+  _TranslationPattern(
+    RegExp(r'^(.+) chez (.+)\.$'),
+    (m, lang, l) => switch (lang) {
+      'en' => '${m[1]} at ${m[2]}.',
+      _ => '${m[1]} عند ${m[2]}.',
     },
   ),
   _TranslationPattern(

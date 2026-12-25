@@ -146,3 +146,8 @@ def test_status_transitions_matrix():
     with pytest.raises(AppError) as error:
         assert_transition(BookingStatus.COMPLETED, BookingStatus.CANCELLED, Role.CLIENT)
     assert error.value.code == "INVALID_STATUS_TRANSITION"
+
+
+def test_visibility_keeps_phone_only_owners_visible():
+    sql = str(select(Salon.id).where(*public_salon_conditions()))
+    assert "IS NULL" in sql

@@ -155,6 +155,9 @@ async def update_professional(
     data = payload.model_dump(exclude_unset=True)
     for field in ("displayName", "title", "bio", "avatarUrl", "isActive"):
         if field in data:
+            # Explicit JSON null must not clear NOT NULL columns.
+            if data[field] is None and field in ("displayName", "isActive"):
+                continue
             setattr(row, field, data[field])
 
     await db.commit()

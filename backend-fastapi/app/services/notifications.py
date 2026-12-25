@@ -201,6 +201,29 @@ async def mark_all_read(db: AsyncSession, user_id: str) -> dict:
     return {"read": int(result.rowcount or 0), "unreadCount": 0}
 
 
+async def mark_many_read(
+    db: AsyncSession, user_id: str, ids: list[str]
+) -> dict:
+    """Mark the consulted notifications read; history rows are kept."""
+    clean_ids = [item for item in dict.fromkeys(ids) if item]
+    if not clean_ids:
+        return {"read": 0, "unreadCount": await unread_count(db, user_id)}
+    result = await db.execute(
+        update(Notification)
+        .where(
+            Notification.userId == user_id,
+            Notification.id.in_(clean_ids),
+            Notification.isRead.is_(False),
+        )
+        .values(isRead=True, readAt=now_utc())
+    )
+    await db.commit()
+    count = await unread_count(db, user_id)
+    if result.rowcount:
+        await broadcast_read(user_id, count)
+    return {"read": int(result.rowcount or 0), "unreadCount": count}
+
+
 async def mark_message_notifications_read(
     db: AsyncSession, user_id: str, conversation_id: str
 ) -> bool:

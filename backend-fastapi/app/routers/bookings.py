@@ -84,7 +84,7 @@ async def owner_bookings(
     user: User = Depends(owner_guard),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    result = await bookings_service.list_owner_bookings(db, user.id, query)
+    result = await bookings_service.list_owner_bookings(db, user, query)
     meta = result["meta"]
     return page_response(result["items"], meta["page"], meta["limit"], meta["total"])
 
@@ -98,7 +98,7 @@ async def owner_update_status(
 ) -> dict:
     return data_response(
         await bookings_service.update_booking_status_as_owner(
-            db, user.id, booking_id, payload.status
+            db, user, booking_id, payload.status
         )
     )
 

@@ -4,6 +4,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'l10n/app_locale.dart';
 import 'pages/auth/auth_gate.dart';
 import 'state/app_state.dart';
+import 'state/navigation.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
 import 'widgets/app_background.dart';
@@ -32,6 +33,7 @@ class LamsaApp extends StatelessWidget {
       builder: (context, _) {
         return MaterialApp(
           title: 'Lamsa',
+          navigatorKey: appNavigatorKey,
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightFor(themeController.gender),
           darkTheme: AppTheme.darkFor(themeController.gender),

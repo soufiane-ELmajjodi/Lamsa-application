@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Any, Optional
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -359,69 +359,27 @@ def _feature_upgrade_error(plan: Optional[SubscriptionPlan], feature_key: str) -
 async def require_feature(
     db: AsyncSession, user: User, feature_key: str
 ) -> None:
-    if user.role == Role.ADMIN:
+    """Every professional feature is now free: no plan gate for pros."""
+    if user.role in (Role.ADMIN, Role.SALON_OWNER, Role.PROFESSIONAL):
         return
-    if user.role != Role.SALON_OWNER:
-        raise forbidden("Cette fonction est réservée aux comptes professionnels.")
-    subscription = await get_subscription(db, user.id)
-    if subscription is None:
-        raise AppError(
-            403,
-            "SUBSCRIPTION_REQUIRED",
-            "Un abonnement professionnel est requis.",
-        )
-    if not is_active(subscription):
-        raise AppError(
-            403,
-            "SUBSCRIPTION_INACTIVE",
-            "Votre abonnement a expiré. Renouvelez-le pour accéder à cette fonction.",
-            {"status": effective_status(subscription)},
-        )
-    enabled = {
-        feature.featureKey
-        for feature in getattr(subscription.plan, "features", [])
-        if feature.enabled
-    }
-    if feature_key not in enabled:
-        plans = await get_plans(db)
-        raise _feature_upgrade_error(_plan_for_feature(plans, feature_key), feature_key)
+    raise forbidden("Cette fonction est réservée aux comptes professionnels.")
 
 
 async def require_active_subscription(db: AsyncSession, user: User) -> None:
-    if user.role == Role.ADMIN:
+    """Kept for compatibility: professional accounts need no subscription."""
+    if user.role in (Role.ADMIN, Role.SALON_OWNER, Role.PROFESSIONAL):
         return
-    if user.role != Role.SALON_OWNER:
-        raise forbidden("Cette fonction est réservée aux comptes professionnels.")
-    subscription = await get_subscription(db, user.id)
-    if subscription is None or not is_active(subscription):
-        raise AppError(
-            403,
-            "SUBSCRIPTION_INACTIVE",
-            "Votre abonnement est inactif. Renouvelez-le pour continuer.",
-        )
+    raise forbidden("Cette fonction est réservée aux comptes professionnels.")
 
 
 async def has_feature(db: AsyncSession, user: User, feature_key: str) -> bool:
-    if user.role == Role.ADMIN:
-        return True
-    if user.role != Role.SALON_OWNER:
-        return False
-    subscription = await get_subscription(db, user.id)
-    if not is_active(subscription):
-        return False
-    return any(
-        feature.featureKey == feature_key and feature.enabled
-        for feature in getattr(subscription.plan, "features", [])
-    )
+    """All pro features are available for free to professional accounts."""
+    return user.role in (Role.ADMIN, Role.SALON_OWNER, Role.PROFESSIONAL)
 
 
 async def owner_is_accepting_bookings(db: AsyncSession, owner: User) -> bool:
-    if owner.role in (Role.ADMIN,):
-        return True
-    if owner.role != Role.SALON_OWNER:
-        return True
-    subscription = await get_subscription(db, owner.id)
-    return is_active(subscription)
+    """Professionals are no longer blocked from receiving bookings."""
+    return True
 
 
 async def request_plan(
@@ -515,6 +473,7 @@ async def activate_plan(
     admin_id: Optional[str] = None,
     source: str = "ADMIN",
     payment_id: Optional[str] = None,
+    commit: bool = True,
 ) -> Subscription:
     plan = await db.scalar(
         select(SubscriptionPlan)
@@ -541,8 +500,13 @@ async def activate_plan(
         subscription.planId = plan.id
         subscription.status = ACTIVE
         subscription.cancelledAt = None
+        subscription.trialEndsAt = None
         subscription.startedAt = subscription.startedAt or now
-        subscription.currentPeriodEnd = now + timedelta(days=days)
+        # Renewals add to any remaining paid time instead of discarding it.
+        base = subscription.currentPeriodEnd
+        if base is None or base < now:
+            base = now
+        subscription.currentPeriodEnd = base + timedelta(days=days)
     db.add(
         SubscriptionHistory(
             id=cuid(),
@@ -559,8 +523,11 @@ async def activate_plan(
             },
         )
     )
-    await db.commit()
-    await db.refresh(subscription)
+    if commit:
+        await db.commit()
+        await db.refresh(subscription)
+    else:
+        await db.flush()
     return subscription
 
 
@@ -568,7 +535,10 @@ async def verify_payment(
     db: AsyncSession, payment_id: str, admin_id: str
 ) -> Subscription:
     payment = await db.scalar(
-        select(SubscriptionPayment).where(SubscriptionPayment.id == payment_id)
+        select(SubscriptionPayment)
+        .where(SubscriptionPayment.id == payment_id)
+        # Serialize concurrent verifications of the same payment.
+        .with_for_update()
     )
     if payment is None:
         raise not_found("Paiement introuvable.")
@@ -586,6 +556,9 @@ async def verify_payment(
         admin_id=admin_id,
         source="PAYMENT",
         payment_id=payment.id,
+        # One transaction: payment status, subscription, link and notification
+        # commit together.
+        commit=False,
     )
     payment.subscriptionId = subscription.id
     activated = await notifications_service.add(
@@ -600,6 +573,7 @@ async def verify_payment(
         data={"planCode": None, "subscriptionId": subscription.id},
     )
     await db.commit()
+    await db.refresh(subscription)
     await notifications_service.broadcast(db, [activated])
     return subscription
 
@@ -625,8 +599,11 @@ async def admin_set_status(
         subscription.planId = plan.id
     if extend_days is not None:
         extension = timedelta(days=max(1, extend_days))
-        subscription.currentPeriodEnd = max(subscription.currentPeriodEnd, now) + extension
-        if subscription.status == EXPIRED:
+        period_end = subscription.currentPeriodEnd
+        if period_end is None or period_end < now:
+            period_end = now
+        subscription.currentPeriodEnd = period_end + extension
+        if subscription.status in (EXPIRED, CANCELLED):
             subscription.status = ACTIVE
         if subscription.cancelledAt is not None:
             subscription.cancelledAt = None
@@ -636,10 +613,24 @@ async def admin_set_status(
         subscription.status = status
         if status == CANCELLED:
             subscription.cancelledAt = now
-        if status == ACTIVE and subscription.currentPeriodEnd <= now:
-            subscription.currentPeriodEnd = now + timedelta(days=30)
+        if status in (ACTIVE, TRIAL):
+            subscription.cancelledAt = None
+        if status == ACTIVE:
+            subscription.trialEndsAt = None
+            if subscription.currentPeriodEnd is None or subscription.currentPeriodEnd <= now:
+                subscription.currentPeriodEnd = now + timedelta(days=30)
         if status == TRIAL:
-            subscription.trialEndsAt = now + timedelta(days=7)
+            trial_plan = await db.scalar(
+                select(SubscriptionPlan).where(
+                    SubscriptionPlan.id == subscription.planId
+                )
+            )
+            trial_days = (
+                trial_plan.trialDays
+                if trial_plan is not None and trial_plan.trialDays > 0
+                else 7
+            )
+            subscription.trialEndsAt = now + timedelta(days=trial_days)
             subscription.currentPeriodEnd = subscription.trialEndsAt
     db.add(
         SubscriptionHistory(
@@ -733,11 +724,42 @@ async def admin_subscriptions(
         )
         .where(User.role == Role.SALON_OWNER)
         .order_by(User.createdAt.desc())
-        .limit(300)
     )
     if query:
         pattern = f"%{query}%"
         stmt = stmt.where(or_(User.fullName.ilike(pattern), User.email.ilike(pattern)))
+    if plan_code:
+        plan = await db.scalar(
+            select(SubscriptionPlan).where(SubscriptionPlan.code == plan_code)
+        )
+        if plan is None:
+            return []
+        stmt = stmt.where(Subscription.planId == plan.id)
+    if status:
+        # Apply the status filter in SQL (before any row cap) so matching
+        # owners are never hidden by the result size.
+        now = _now()
+        if status == PENDING:
+            stmt = stmt.where(Subscription.status == PENDING)
+        elif status == CANCELLED:
+            stmt = stmt.where(Subscription.status == CANCELLED)
+        elif status == EXPIRED:
+            stmt = stmt.where(
+                or_(
+                    Subscription.status == EXPIRED,
+                    and_(
+                        Subscription.status.in_((TRIAL, ACTIVE)),
+                        Subscription.currentPeriodEnd <= now,
+                    ),
+                )
+            )
+        elif status in (TRIAL, ACTIVE):
+            stmt = stmt.where(
+                Subscription.status == status,
+                Subscription.currentPeriodEnd > now,
+            )
+        else:
+            return []
     rows = (await db.execute(stmt)).all()
     items = []
     for user, subscription in rows:

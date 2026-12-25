@@ -7,16 +7,16 @@ import 'package:video_player/video_player.dart';
 import '../config/app_config.dart';
 import '../l10n/app_text.dart';
 import '../models/feed_post.dart';
-import '../models/subscription.dart';
 import '../services/feed_service.dart';
 import '../services/owner_service.dart';
-import '../services/subscriptions_service.dart';
 import '../state/app_state.dart';
+import '../state/favorites_inbox.dart';
+import '../state/messages_inbox.dart';
 import '../state/notifications_inbox.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_logo.dart';
 import '../widgets/header_actions.dart';
-import '../widgets/premium_widgets.dart';
+import '../widgets/post_profile_card.dart';
 import '../widgets/story_bar.dart';
 import 'notifications_page.dart';
 import 'publish_post_page.dart';
@@ -65,8 +65,7 @@ class _FeedHomePageState extends State<FeedHomePage>
   bool _videoMuted = true;
   List<FeedStoryGroup> _storyGroups = const [];
   List<OwnerSalon>? _providerSalons;
-  ProfessionalSubscription? _subscription;
-  bool _ownerContextLoading = false;
+  Future<void>? _ownerContextFuture;
 
   @override
   void initState() {
@@ -120,6 +119,10 @@ class _FeedHomePageState extends State<FeedHomePage>
         _hasMore = items.length >= _pageSize;
         _current = 0;
       });
+      // Keep the visible page in sync with _current after a refresh.
+      if (refresh && _pageController.hasClients) {
+        _pageController.jumpToPage(0);
+      }
       _activateVideo(0);
     } catch (error) {
       if (!mounted) return;
@@ -226,28 +229,26 @@ class _FeedHomePageState extends State<FeedHomePage>
     if (mounted) _video?.play();
   }
 
-  Future<void> _prepareOwnerContext() async {
-    if (_ownerContextLoading) return;
-    _ownerContextLoading = true;
-    try {
-      _providerSalons ??= await ApiOwnerService().mySalons();
-      if (_subscription == null) {
-        try {
-          _subscription =
-              (await ApiSubscriptionsService().mySubscription()).subscription;
-        } catch (_) {
-          // The API still enforces video permissions.
-        }
-      }
-    } catch (_) {
-      _providerSalons ??= const [];
-    } finally {
-      _ownerContextLoading = false;
-    }
+  Future<void> _prepareOwnerContext() {
+    // Share the in-flight load between rapid taps and never cache a failure.
+    final pending = _ownerContextFuture;
+    if (pending != null) return pending;
+    final future = _loadOwnerContext();
+    _ownerContextFuture = future;
+    return future.whenComplete(() => _ownerContextFuture = null);
+  }
+
+  Future<void> _loadOwnerContext() async {
+    _providerSalons = await ApiOwnerService().mySalons();
   }
 
   Future<OwnerSalon?> _chooseSalon() async {
-    await _prepareOwnerContext();
+    try {
+      await _prepareOwnerContext();
+    } catch (_) {
+      if (mounted) _snack('Impossible de charger vos établissements.');
+      return null;
+    }
     if (!mounted) return null;
     final salons = _providerSalons ?? const <OwnerSalon>[];
     if (salons.isEmpty) {
@@ -292,7 +293,6 @@ class _FeedHomePageState extends State<FeedHomePage>
         builder: (_) => StoryComposerPage(
           salonId: salon.id,
           salonName: salon.name,
-          videoAllowed: _subscription?.hasFeature('video_portfolio') ?? true,
         ),
       ),
     );
@@ -310,7 +310,6 @@ class _FeedHomePageState extends State<FeedHomePage>
         builder: (_) => PublishPostPage(
           salonId: salon.id,
           salonName: salon.name,
-          videoAllowed: _subscription?.hasFeature('video_portfolio') ?? true,
         ),
       ),
     );
@@ -517,9 +516,9 @@ class _FavoritesButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: appState,
+      listenable: favoritesInbox,
       builder: (context, _) {
-        final count = appState.favorites.length;
+        final count = favoritesInbox.unreadCount;
         return HeaderGlassButton(
           kind: HeaderGlyphKind.favorite,
           label: count > 0
@@ -540,10 +539,20 @@ class _MessagesButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return HeaderGlassButton(
-      kind: HeaderGlyphKind.message,
-      label: context.tr('Messages'),
-      onTap: onTap,
+    return ListenableBuilder(
+      listenable: messagesInbox,
+      builder: (context, _) {
+        final count = messagesInbox.unreadCount;
+        final label = count > 0
+            ? '${context.tr('Messages')} · $count'
+            : context.tr('Messages');
+        return HeaderGlassButton(
+          kind: HeaderGlyphKind.message,
+          label: label,
+          badgeCount: count,
+          onTap: onTap,
+        );
+      },
     );
   }
 }
@@ -647,128 +656,11 @@ class _PostView extends StatelessWidget {
             left: 18,
             right: 18,
             bottom: 18 + navInset,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      InkWell(
-                        onTap: onOpenSalon,
-                        child: Row(
-                          children: [
-                            AppAvatar(
-                              label: post.author.name.isEmpty
-                                  ? post.salon.name
-                                  : post.author.name,
-                              imageUrl: post.author.avatarUrl,
-                              size: 38,
-                              ring: true,
-                            ),
-                            const SizedBox(width: 9),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    post.author.name.isEmpty
-                                        ? post.salon.name
-                                        : post.author.name,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                  Text(
-                                    '${post.salon.name} · ${post.salon.city}',
-                                    style: TextStyle(
-                                      color: Colors.white.withValues(
-                                        alpha: 0.72,
-                                      ),
-                                      fontSize: 11,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      if (post.caption != null && post.caption!.isNotEmpty) ...[
-                        const SizedBox(height: 10),
-                        Text(
-                          post.caption!,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.92),
-                            fontSize: 12.5,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          if (post.theme != null)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 9,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: Text(
-                                _themeLabel(post.theme!),
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 9.5,
-                                  fontWeight: FontWeight.w700,
-                                  letterSpacing: 0.4,
-                                ),
-                              ),
-                            ),
-                          const Spacer(),
-                          if (post.salon.minPrice != null)
-                            Text(
-                              'dès ${post.salon.minPrice!.round()} DH',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            child: PostProfileCard(post: post, onOpenSalon: onOpenSalon),
           ),
         ],
       ),
     );
-  }
-
-  String _themeLabel(String theme) {
-    return theme
-        .split('-')
-        .map(
-          (part) => part.isEmpty
-              ? part
-              : '${part[0].toUpperCase()}${part.substring(1)}',
-        )
-        .join(' ');
   }
 }
 

@@ -36,7 +36,6 @@ from ..security import (
 from ..utils import iso, unique_slug
 from . import email as email_service
 from . import otp
-from . import subscriptions as subscriptions_service
 from . import whatsapp as whatsapp_service
 from ..verification import is_user_verified
 
@@ -170,8 +169,13 @@ async def register(
     user_agent: Optional[str] = None,
 ) -> dict:
     email = email.strip().lower() if email else None
-    if email and settings.demo_email_domain and email.endswith(
-        f"@{settings.demo_email_domain}"
+    discovery_email = settings.DISCOVERY_OWNER_EMAIL.strip().lower()
+    if email and (
+        (
+            settings.demo_email_domain
+            and email.endswith(f"@{settings.demo_email_domain}")
+        )
+        or (discovery_email and email == discovery_email)
     ):
         raise conflict("Cette adresse e-mail est réservée.")
 
@@ -265,9 +269,6 @@ async def register(
             )
         )
 
-    if role == "SALON_OWNER":
-        await subscriptions_service.ensure_trial(db, user, plan_code=plan_code)
-
     if not settings.AUTH_REQUIRE_EMAIL_VERIFICATION:
         now = datetime.now(timezone.utc)
         if channel == "PHONE":
@@ -321,11 +322,12 @@ async def login(
     user = await db.scalar(select(User).where(clause))
     generic_failure = unauthorized("E-mail, téléphone ou mot de passe incorrect.")
     if user is None:
-        # Burn a hash round so response time does not reveal account existence.
+        # Burn a real bcrypt round (valid cost-12 hash) so response time does
+        # not reveal account existence.
         await asyncio.to_thread(
             verify_password,
             password,
-            "$2b$12$0000000000000000000000000000000000000000000000000000.",
+            "$2b$12$pL5hoEGxdyTAEfZQePKAre2RUu/DcEUG2FoILsVLYpQc4/AKWQBQC",
         )
         raise generic_failure
 
@@ -375,6 +377,10 @@ async def refresh_session(
             select(RefreshToken, User)
             .join(User, User.id == RefreshToken.userId)
             .where(RefreshToken.tokenHash == token_hash)
+            # Serialize concurrent rotations of the same token: the second
+            # request waits, then sees revokedAt set and triggers reuse
+            # detection instead of minting a second valid session.
+            .with_for_update(of=RefreshToken)
         )
     ).first()
 
@@ -453,10 +459,10 @@ async def verify_otp(
     user_agent: Optional[str] = None,
 ) -> dict:
     user = await _user_for_identifier(db, channel, identifier)
-    if user is None:
+    # Same generic answer for unknown / inactive / already-verified accounts
+    # (no account enumeration through error messages).
+    if user is None or not user.isActive:
         raise unauthorized("Code invalide ou expiré.")
-    if not user.isActive:
-        raise unauthorized("Ce compte est désactivé.")
 
     already_verified = (
         user.phoneVerifiedAt is not None
@@ -464,7 +470,7 @@ async def verify_otp(
         else user.emailVerifiedAt is not None
     )
     if already_verified:
-        raise unauthorized("Ce compte est déjà vérifié. Connectez-vous.")
+        raise unauthorized("Code invalide ou expiré.")
 
     purpose = (
         otp.PURPOSE_VERIFY_PHONE
@@ -513,9 +519,15 @@ async def resend_otp(
     db: AsyncSession, identifier: str, channel: str
 ) -> dict:
     user = await _user_for_identifier(db, channel, identifier)
+    # Identical response shape and values for unknown, inactive, already
+    # verified and known accounts (no account enumeration).
+    generic_response = {
+        "delivered": True,
+        "resendAfterSeconds": settings.AUTH_OTP_RESEND_SECONDS,
+        "expiresInMinutes": settings.AUTH_OTP_TTL_MINUTES,
+    }
     if user is None or not user.isActive:
-        # No account enumeration: same answer for unknown identifiers.
-        return {"delivered": True, "resendAfterSeconds": 0}
+        return generic_response
 
     already_verified = (
         user.phoneVerifiedAt is not None
@@ -523,7 +535,7 @@ async def resend_otp(
         else user.emailVerifiedAt is not None
     )
     if already_verified:
-        return {"delivered": True, "resendAfterSeconds": 0}
+        return generic_response
 
     try:
         resend_after = await _send_verification_code(db, user, channel)
@@ -565,18 +577,29 @@ async def get_me(db: AsyncSession, user_id: str) -> dict:
 
 
 async def forgot_password(db: AsyncSession, email: str) -> dict:
-    if not settings.RESEND_API_KEY.strip():
+    # Check configuration before the account lookup so unknown and known
+    # addresses get the same 503. The dev-log fallback (no provider, non-prod)
+    # stays available through send_otp_email.
+    dev_log_available = (
+        settings.AUTH_OTP_DEV_LOG_CODES and not settings.is_production
+    )
+    if not settings.RESEND_API_KEY.strip() and not dev_log_available:
         raise not_configured(
             "L’envoi d’e-mails n’est pas configuré. Ajoutez RESEND_API_KEY "
             "dans backend-fastapi/.env."
         )
 
+    generic_response = {
+        "delivered": True,
+        "resendAfterSeconds": settings.AUTH_OTP_RESEND_SECONDS,
+        "expiresInMinutes": settings.AUTH_OTP_TTL_MINUTES,
+    }
     user = await db.scalar(
         select(User).where(func.lower(User.email) == email.strip().lower())
     )
     if user is None or not user.isActive:
         # Same answer for unknown addresses (no account enumeration).
-        return {"delivered": True, "resendAfterSeconds": 0}
+        return generic_response
 
     try:
         code, resend_after = await otp.issue_code(

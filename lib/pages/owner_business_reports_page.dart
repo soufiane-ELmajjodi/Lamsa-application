@@ -6,7 +6,6 @@ import '../services/owner_tools_service.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
-import '../widgets/feature_locked.dart';
 import '../widgets/section_header.dart';
 
 /// BUSINESS: consolidated performance across every branch and employee.
@@ -64,7 +63,6 @@ class _OwnerBusinessReportsPageState extends State<OwnerBusinessReportsPage> {
         _loading = false;
         _error = error.message;
       });
-      await showUpgradeForError(context, error, onUpgraded: _load);
     } catch (_) {
       if (!mounted) return;
       setState(() {

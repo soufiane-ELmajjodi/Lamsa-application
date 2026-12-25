@@ -5,9 +5,15 @@ import '../l10n/app_text.dart';
 import '../models/salon.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
+import 'premium_glass.dart';
+import 'premium_profile_card.dart';
 import 'rating_stars.dart';
 import 'salon_image.dart';
 
+/// Compact salon card on a premium dark glass panel: blurred backdrop,
+/// translucent violet panel, violet/blue lighting, hairline gradient border
+/// and a soft two-tone glow. All the original information and actions
+/// (favorite, rating, price, Google Maps provenance, booking) are kept.
 class SalonCard extends StatelessWidget {
   const SalonCard({
     super.key,
@@ -36,9 +42,19 @@ class SalonCard extends StatelessWidget {
 
   bool get _favorite => isFavorite ?? salon.isFavorite;
 
+  static const double _radius = 20;
+  static const double _compactBaseHeight = 112;
+
+  /// Total height of the compact horizontal card (including its glass
+  /// border). It grows lightly with the user's text scale so labels stay
+  /// readable and never overflow.
+  static double compactHeight(BuildContext context) {
+    final scale = MediaQuery.textScalerOf(context).scale(1);
+    return _compactBaseHeight + ((scale - 1).clamp(0.0, 0.6) * 30);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     final note = salon.reviewCount > 0
         ? context.tr('Note ${salon.rating.toStringAsFixed(1)} sur 5.')
         : salon.googleRating != null
@@ -51,24 +67,14 @@ class SalonCard extends StatelessWidget {
       button: true,
       onTap: onTap,
       label: '${salon.name}. ${_locationText()}. $note',
-      child: Material(
-        color: palette.surface,
-        borderRadius: BorderRadius.circular(26),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(color: palette.border),
-              borderRadius: BorderRadius.circular(26),
-              boxShadow: [
-                BoxShadow(
-                  color: palette.shadow,
-                  blurRadius: 24,
-                  offset: const Offset(0, 10),
-                ),
-              ],
-            ),
+      child: PremiumGlassPanel(
+        radius: _radius,
+        glow: compact ? 0.65 : 0.8,
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            onTap: onTap,
+            borderRadius: BorderRadius.circular(_radius),
             child: compact
                 ? _buildCompact(context)
                 : wide
@@ -85,9 +91,9 @@ class SalonCard extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        _cover(context, height: 178, showBadge: true),
+        _cover(context, height: 132, showBadge: true),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+          padding: const EdgeInsets.fromLTRB(13, 11, 13, 12),
           child: _details(context, roomy: false),
         ),
       ],
@@ -96,16 +102,16 @@ class SalonCard extends StatelessWidget {
 
   Widget _buildWide(BuildContext context) {
     return SizedBox(
-      height: 238,
+      height: 152,
       child: Row(
         children: [
           SizedBox(
-            width: 260,
-            child: _cover(context, height: 238, showBadge: true),
+            width: 156,
+            child: _cover(context, height: 152, showBadge: true),
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 18),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               child: _details(context, roomy: true),
             ),
           ),
@@ -115,40 +121,48 @@ class SalonCard extends StatelessWidget {
   }
 
   Widget _buildCompact(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final height =
+        compactHeight(context) - PremiumGlassPanel.defaultBorderWidth * 2;
     return SizedBox(
-      height: 144,
+      height: height,
       child: Row(
         children: [
           SizedBox(
-            width: 124,
-            child: _cover(context, height: 144, showBadge: false),
+            width: 100,
+            child: _cover(context, height: height, showBadge: false),
           ),
           Expanded(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+              padding: const EdgeInsets.fromLTRB(11, 9, 11, 9),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     salon.name,
-                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -0.2,
-                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: text.titleSmall?.copyWith(
+                      color: Colors.white,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.1,
+                      height: 1.15,
+                    ),
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 2),
                   Text(
                     _locationText(),
-                    style: Theme.of(context).textTheme.bodySmall
-                        ?.copyWith(fontSize: 11),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: text.bodySmall?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.64),
+                      fontSize: 10.5,
+                      height: 1.2,
+                    ),
                   ),
-                  const SizedBox(height: 5),
-                  _ratingIndicator(context, size: 11.5),
+                  const SizedBox(height: 3),
+                  _ratingIndicator(context, size: 10.5),
                   const Spacer(),
                   Row(
                     children: [
@@ -157,16 +171,19 @@ class SalonCard extends StatelessWidget {
                           salon.minPrice == null
                               ? 'Prix sur demande'
                               : 'dès ${Formatters.price(salon.minPrice!)}',
-                          style: Theme.of(context).textTheme.labelMedium
-                              ?.copyWith(
-                                color: AppPalette.of(context).ink,
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w800,
-                              ),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          style: text.labelMedium?.copyWith(
+                            color: salon.minPrice == null
+                                ? Colors.white.withValues(alpha: 0.62)
+                                : PremiumColors.goldLight,
+                            fontSize: salon.minPrice == null ? 10.5 : 11.5,
+                            fontWeight: FontWeight.w800,
+                            height: 1.15,
+                          ),
                         ),
                       ),
+                      const SizedBox(width: 6),
                       _bookArea(context, compact: true),
                     ],
                   ),
@@ -180,7 +197,6 @@ class SalonCard extends StatelessWidget {
   }
 
   Widget _details(BuildContext context, {required bool roomy}) {
-    final palette = AppPalette.of(context);
     final text = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -191,57 +207,72 @@ class SalonCard extends StatelessWidget {
               child: Text(
                 salon.name,
                 style: text.titleLarge?.copyWith(
-                  fontSize: roomy ? 22 : 18,
-                  letterSpacing: -0.4,
+                  color: Colors.white,
+                  fontSize: roomy ? 19 : 16.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.3,
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             if (_favorite)
-              Icon(Icons.favorite_rounded, color: palette.gold, size: 18),
+              const Icon(
+                Icons.favorite_rounded,
+                color: PremiumColors.gold,
+                size: 16,
+              ),
           ],
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 4),
         Row(
           children: [
-            Icon(Icons.location_on_outlined, color: palette.muted, size: 14),
+            Icon(
+              Icons.location_on_outlined,
+              color: Colors.white.withValues(alpha: 0.55),
+              size: 13,
+            ),
             const SizedBox(width: 3),
             Expanded(
               child: Text(
                 _locationText(),
-                style: text.bodySmall?.copyWith(fontSize: 12),
+                style: text.bodySmall?.copyWith(
+                  color: Colors.white.withValues(alpha: 0.66),
+                  fontSize: 11.5,
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
             ),
             const SizedBox(width: 8),
-            _ratingIndicator(context, size: 12),
+            _ratingIndicator(context, size: roomy ? 11.5 : 11),
           ],
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 9),
         _serviceChips(context),
-        if (roomy) const Spacer() else const SizedBox(height: 14),
+        if (roomy) const Spacer() else const SizedBox(height: 10),
         Row(
           children: [
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   if (salon.minPrice != null) ...[
                     Text(
                       'À PARTIR DE',
                       style: text.labelSmall?.copyWith(
-                        color: palette.muted,
-                        letterSpacing: 1.1,
-                        fontSize: 8.5,
+                        color: Colors.white.withValues(alpha: 0.52),
+                        letterSpacing: 1.0,
+                        fontSize: 8,
                       ),
                     ),
                     const SizedBox(height: 1),
                     Text(
                       Formatters.price(salon.minPrice!),
                       style: text.titleMedium?.copyWith(
-                        fontSize: roomy ? 20 : 17,
+                        color: PremiumColors.goldLight,
+                        fontSize: roomy ? 18 : 15.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -249,15 +280,15 @@ class SalonCard extends StatelessWidget {
                     Text(
                       'Prix sur demande',
                       style: text.titleSmall?.copyWith(
-                        color: palette.muted,
-                        fontSize: 12,
+                        color: Colors.white.withValues(alpha: 0.62),
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                 ],
               ),
             ),
-            _bookArea(context),
+            _bookArea(context, compact: !roomy),
           ],
         ),
       ],
@@ -267,18 +298,17 @@ class SalonCard extends StatelessWidget {
   /// Google-imported fiches have no Lamsa reviews yet: show their Google
   /// rating explicitly instead of passing it off as a first-party rating.
   Widget _ratingIndicator(BuildContext context, {required double size}) {
-    final palette = AppPalette.of(context);
     final googleRating = salon.googleRating;
     if (salon.reviewCount == 0 && googleRating != null) {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.star_rounded, color: palette.gold, size: size + 2),
+          Icon(Icons.star_rounded, color: PremiumColors.gold, size: size + 2),
           const SizedBox(width: 2),
           Text(
             googleRating.toStringAsFixed(1),
             style: TextStyle(
-              color: palette.ink,
+              color: Colors.white,
               fontSize: size - 0.5,
               fontWeight: FontWeight.w800,
             ),
@@ -287,7 +317,7 @@ class SalonCard extends StatelessWidget {
           Text(
             'Google',
             style: TextStyle(
-              color: palette.muted,
+              color: Colors.white.withValues(alpha: 0.55),
               fontSize: size - 2.5,
               fontWeight: FontWeight.w600,
             ),
@@ -299,6 +329,7 @@ class SalonCard extends StatelessWidget {
       rating: salon.rating,
       reviewCount: salon.reviewCount,
       size: size,
+      onDark: true,
     );
   }
 
@@ -306,31 +337,30 @@ class SalonCard extends StatelessWidget {
   /// provenance instead of a dead "Réserver" button.
   Widget _bookArea(BuildContext context, {bool compact = false}) {
     if (salon.isGoogleImported && !salon.isBookable) {
-      final palette = AppPalette.of(context);
       return Container(
         padding: EdgeInsets.symmetric(
-          horizontal: compact ? 9 : 12,
-          vertical: compact ? 6 : 8,
+          horizontal: compact ? 8 : 10,
+          vertical: compact ? 5 : 7,
         ),
         decoration: BoxDecoration(
-          color: palette.surfaceAlt,
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: palette.border),
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
             Icon(
               Icons.map_outlined,
-              color: palette.goldDeep,
+              color: PremiumColors.goldLight,
               size: compact ? 12 : 14,
             ),
             const SizedBox(width: 4),
             Text(
               'Google Maps',
               style: TextStyle(
-                color: palette.goldDeep,
-                fontSize: compact ? 10 : 11.5,
+                color: PremiumColors.goldLight,
+                fontSize: compact ? 9.5 : 10.5,
                 fontWeight: FontWeight.w800,
               ),
             ),
@@ -339,7 +369,43 @@ class SalonCard extends StatelessWidget {
       );
     }
     if (onBook == null) return const SizedBox.shrink();
+    // A salon without any published service cannot be booked yet: show a
+    // passive "Bientôt" pill instead of a dead booking button.
+    if (!salon.isBookable) return _soonPill(compact: compact);
     return _bookPill(context, compact: compact);
+  }
+
+  Widget _soonPill({bool compact = false}) {
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: compact ? 8 : 10,
+        vertical: compact ? 5 : 7,
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.schedule_rounded,
+            color: PremiumColors.goldLight,
+            size: compact ? 12 : 13,
+          ),
+          const SizedBox(width: 4),
+          Text(
+            'Bientôt',
+            style: TextStyle(
+              color: PremiumColors.goldLight,
+              fontSize: compact ? 9.5 : 10.5,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _cover(
@@ -347,7 +413,6 @@ class SalonCard extends StatelessWidget {
     required double height,
     required bool showBadge,
   }) {
-    final palette = AppPalette.of(context);
     final image = SalonImage(url: salon.coverUrl);
     return SizedBox(
       height: height,
@@ -368,32 +433,34 @@ class SalonCard extends StatelessWidget {
           ),
           if (showBadge && salon.isPopular)
             Positioned(
-              left: 12,
-              top: 12,
+              left: 10,
+              top: 10,
               child: Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
+                  horizontal: 8,
+                  vertical: 4.5,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.45),
+                  color: Colors.black.withValues(alpha: 0.48),
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: Colors.white24),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.22),
+                  ),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
+                    const Icon(
                       Icons.local_fire_department_rounded,
-                      color: palette.gold,
-                      size: 14,
+                      color: PremiumColors.goldLight,
+                      size: 12,
                     ),
-                    const SizedBox(width: 4),
+                    const SizedBox(width: 3),
                     const Text(
                       'Populaire',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 10.5,
+                        fontSize: 9.5,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -403,36 +470,37 @@ class SalonCard extends StatelessWidget {
             ),
           if (onFavorite != null)
             Positioned(
-              right: 12,
-              top: 12,
+              right: 9,
+              top: 9,
               child: _FavoriteButton(active: _favorite, onTap: onFavorite!),
             ),
-          if (!showBadge) const SizedBox.shrink(),
         ],
       ),
     );
   }
 
   Widget _serviceChips(BuildContext context) {
-    final palette = AppPalette.of(context);
     final services = salon.services.take(3).toList();
     if (services.isEmpty) return const SizedBox.shrink();
     return Wrap(
-      spacing: 6,
-      runSpacing: 6,
+      spacing: 5,
+      runSpacing: 5,
       children: [
         for (final service in services)
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3.5),
             decoration: BoxDecoration(
-              color: palette.surfaceAlt,
-              borderRadius: BorderRadius.circular(20),
+              color: Colors.white.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
             ),
             child: Text(
               service.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: palette.inkSoft,
-                fontSize: 10.5,
+                color: Colors.white.withValues(alpha: 0.88),
+                fontSize: 9.5,
                 fontWeight: FontWeight.w600,
                 letterSpacing: 0,
               ),
@@ -447,13 +515,14 @@ class SalonCard extends StatelessWidget {
     return FilledButton(
       onPressed: onBook,
       style: FilledButton.styleFrom(
-        backgroundColor: palette.action,
-        foregroundColor: palette.onAction,
-        minimumSize: Size(0, compact ? 34 : 42),
-        padding: EdgeInsets.symmetric(horizontal: compact ? 13 : 18),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        backgroundColor: palette.accent,
+        foregroundColor: palette.onAccent,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: Size(0, compact ? 28 : 34),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 11 : 15),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
         textStyle: TextStyle(
-          fontSize: compact ? 11 : 12.5,
+          fontSize: compact ? 10.5 : 11.5,
           fontWeight: FontWeight.w800,
         ),
       ),
@@ -483,22 +552,21 @@ class _FavoriteButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     return Semantics(
       button: true,
       label: context.tr(active ? 'Retirer des favoris' : 'Ajouter aux favoris'),
       child: Material(
-        color: Colors.black.withValues(alpha: 0.38),
+        color: Colors.black.withValues(alpha: 0.42),
         shape: const CircleBorder(),
         child: InkWell(
           onTap: onTap,
           customBorder: const CircleBorder(),
           child: Padding(
-            padding: const EdgeInsets.all(8),
+            padding: const EdgeInsets.all(6.5),
             child: Icon(
               active ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-              color: active ? palette.gold : Colors.white,
-              size: 18,
+              color: active ? PremiumColors.gold : Colors.white,
+              size: 16,
             ),
           ),
         ),

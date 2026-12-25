@@ -156,6 +156,9 @@ class RegisterIn(_Base):
             raise ValueError("Le mot de passe doit contenir au moins 8 caractères")
         if len(value) > 128:
             raise ValueError("Mot de passe trop long")
+        # bcrypt only accepts 72 UTF-8 bytes; reject earlier with a 400.
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Mot de passe trop long (72 octets maximum)")
         if not re.search(r"[A-Za-z]", value):
             raise ValueError("Ajoutez au moins une lettre")
         if not re.search(r"\d", value):
@@ -278,6 +281,9 @@ class ResetPasswordIn(_Base):
             raise ValueError("Le mot de passe doit contenir au moins 8 caractères")
         if len(value) > 128:
             raise ValueError("Mot de passe trop long")
+        # bcrypt only accepts 72 UTF-8 bytes; reject earlier with a 400.
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Mot de passe trop long (72 octets maximum)")
         if not re.search(r"[A-Za-z]", value):
             raise ValueError("Ajoutez au moins une lettre")
         if not re.search(r"\d", value):

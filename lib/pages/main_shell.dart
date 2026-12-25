@@ -12,6 +12,8 @@ import '../services/chat_realtime_service.dart';
 import '../services/feed_service.dart';
 import '../services/owner_service.dart';
 import '../state/app_state.dart';
+import '../state/favorites_inbox.dart';
+import '../state/messages_inbox.dart';
 import '../state/notifications_inbox.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
@@ -51,6 +53,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     // The app root for signed-in users: keep the realtime inbox warm.
     chatRealtime.start();
     notificationsInbox.start();
+    messagesInbox.start();
+    favoritesInbox.start();
     _notificationSubscription = notificationsInbox.incoming.listen((
       notification,
     ) {
@@ -64,6 +68,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       chatRealtime.start();
       notificationsInbox.refresh();
+      messagesInbox.refresh();
+      favoritesInbox.refresh();
       _refreshProviderPendingCount();
     }
   }
@@ -99,6 +105,8 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
     _notificationSubscription?.cancel();
     chatRealtime.stop();
     notificationsInbox.stop();
+    messagesInbox.stop();
+    favoritesInbox.stop();
     super.dispose();
   }
 
@@ -137,7 +145,10 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
       ),
       const SalonsPage(),
       MapPage(active: _index == 2, onExplore: () => _select(1)),
-      FavoritesPage(onExplore: () => _select(1)),
+      FavoritesPage(
+        onExplore: () => _select(1),
+        active: _index == 3,
+      ),
       BookingsPage(onExplore: () => _select(1)),
       _MessagesTab(active: _index == 5),
       const ProfilePage(),

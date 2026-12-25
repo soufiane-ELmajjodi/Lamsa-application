@@ -60,6 +60,22 @@ class NotificationRealtimeEvent extends ChatEvent {
   final bool isNew;
 }
 
+/// The signed-in user's total unread-message count changed.
+class MessagesUnreadEvent extends ChatEvent {
+  const MessagesUnreadEvent({required this.unreadCount, this.conversationId});
+
+  final int unreadCount;
+  final String? conversationId;
+}
+
+/// The user's favorites badge changed (new or consulted favorites).
+class FavoritesUnseenEvent extends ChatEvent {
+  const FavoritesUnseenEvent({required this.unseenCount, this.total = 0});
+
+  final int unseenCount;
+  final int total;
+}
+
 /// Small surface the UI needs; makes the socket injectable in widget tests.
 abstract class ChatRealtime {
   Stream<ChatEvent> get events;
@@ -99,6 +115,11 @@ class ChatRealtimeService extends ChangeNotifier implements ChatRealtime {
   bool _connecting = false;
   bool _connected = false;
   int _attempt = 0;
+
+  /// Incremented by start()/stop(): an in-flight connection attempt or socket
+  /// callback from an older epoch is ignored so quick logout/login cannot
+  /// leave duplicate sockets or let an old socket tear down the current one.
+  int _epoch = 0;
   DateTime? _lastFrameAt;
 
   @override
@@ -114,15 +135,19 @@ class ChatRealtimeService extends ChangeNotifier implements ChatRealtime {
     if (!apiClient.isAuthenticated) return;
     _wanted = true;
     _attempt = 0;
+    _epoch++;
     unawaited(_connect());
   }
 
   @override
   void stop() {
     _wanted = false;
+    _epoch++;
     _connecting = false;
     _reconnectTimer?.cancel();
+    _reconnectTimer = null;
     _heartbeat?.cancel();
+    _heartbeat = null;
     _subscription?.cancel();
     _subscription = null;
     _channel?.sink.close();
@@ -136,28 +161,35 @@ class ChatRealtimeService extends ChangeNotifier implements ChatRealtime {
   }
 
   Future<void> _connect() async {
-    if (!_wanted || _connecting) return;
+    if (!_wanted || _connecting || _connected) return;
     if (!apiClient.isAuthenticated) {
       // Logged out (or session refresh failed): stop until the next login.
       _wanted = false;
       return;
     }
+    final epoch = _epoch;
     _connecting = true;
+    WebSocketChannel? channel;
     try {
       final ticket = await _messages.socketTicket();
-      if (!_wanted) return;
+      if (!_wanted || epoch != _epoch) return;
       final uri = _socketUri(ticket);
-      final channel = _connectSocket(uri);
+      channel = _connectSocket(uri);
       _channel = channel;
       await channel.ready.timeout(const Duration(seconds: 12));
-      if (!_wanted || _channel != channel) {
+      if (!_wanted || epoch != _epoch || _channel != channel) {
+        if (_channel == channel) _channel = null;
         await channel.sink.close();
         return;
       }
-      _subscription = channel.stream.listen(
-        _onFrame,
-        onDone: _onClosed,
-        onError: (_) => _onClosed(),
+      final activeChannel = channel;
+      _subscription = activeChannel.stream.listen(
+        (raw) {
+          if (epoch != _epoch || _channel != activeChannel) return;
+          _onFrame(raw);
+        },
+        onDone: () => _onClosedFor(epoch, activeChannel),
+        onError: (_) => _onClosedFor(epoch, activeChannel),
         cancelOnError: true,
       );
       _attempt = 0;
@@ -165,27 +197,38 @@ class ChatRealtimeService extends ChangeNotifier implements ChatRealtime {
       _setConnected(true);
       _heartbeat?.cancel();
       _heartbeat = Timer.periodic(const Duration(seconds: 25), (_) {
+        if (epoch != _epoch) return;
         final last = _lastFrameAt;
         if (last != null &&
             DateTime.now().difference(last) > const Duration(seconds: 55)) {
           // The socket stopped answering: force a clean reconnect.
           _channel?.sink.close();
-          _onClosed();
+          _onClosedFor(epoch, activeChannel);
           return;
         }
         _send({'type': 'ping'});
       });
     } on ApiException catch (error) {
       debugPrint('Chat socket ticket failed: ${error.message}');
-      _setConnected(false);
-      _scheduleReconnect();
+      await _failConnect(epoch, channel);
     } catch (error) {
       debugPrint('Chat socket connection failed: $error');
-      _setConnected(false);
-      _scheduleReconnect();
+      await _failConnect(epoch, channel);
     } finally {
-      _connecting = false;
+      if (epoch == _epoch) _connecting = false;
     }
+  }
+
+  Future<void> _failConnect(int epoch, WebSocketChannel? channel) async {
+    if (epoch != _epoch) return;
+    if (channel != null) {
+      if (_channel == channel) _channel = null;
+      try {
+        await channel.sink.close();
+      } catch (_) {}
+    }
+    _setConnected(false);
+    _scheduleReconnect();
   }
 
   Uri _socketUri(String ticket) {
@@ -252,6 +295,20 @@ class ChatRealtimeService extends ChangeNotifier implements ChatRealtime {
             unreadCount: (decoded['unreadCount'] as num?)?.toInt() ?? 0,
           ),
         );
+      case 'messages.unread':
+        _emit(
+          MessagesUnreadEvent(
+            unreadCount: (decoded['unreadCount'] as num?)?.toInt() ?? 0,
+            conversationId: decoded['conversationId'] as String?,
+          ),
+        );
+      case 'favorites.unseen':
+        _emit(
+          FavoritesUnseenEvent(
+            unseenCount: (decoded['unseenCount'] as num?)?.toInt() ?? 0,
+            total: (decoded['total'] as num?)?.toInt() ?? 0,
+          ),
+        );
       case 'error':
         _emit(
           ChatSocketError(
@@ -266,8 +323,12 @@ class ChatRealtimeService extends ChangeNotifier implements ChatRealtime {
     }
   }
 
-  void _onClosed() {
+  void _onClosedFor(int epoch, WebSocketChannel? channel) {
+    if (epoch != _epoch) return;
+    // A stale socket must never tear down the currently active one.
+    if (channel != null && _channel != channel) return;
     _heartbeat?.cancel();
+    _heartbeat = null;
     _subscription?.cancel();
     _subscription = null;
     _channel = null;
@@ -276,11 +337,14 @@ class ChatRealtimeService extends ChangeNotifier implements ChatRealtime {
   }
 
   void _scheduleReconnect() {
-    if (!_wanted) return;
+    if (!_wanted || _connected) return;
     _reconnectTimer?.cancel();
     final seconds = math.min(30, 1 << math.min(_attempt, 5));
     _attempt++;
-    _reconnectTimer = Timer(Duration(seconds: seconds), _connect);
+    _reconnectTimer = Timer(Duration(seconds: seconds), () {
+      _reconnectTimer = null;
+      unawaited(_connect());
+    });
   }
 
   void _send(Map<String, dynamic> payload) {
@@ -289,7 +353,7 @@ class ChatRealtimeService extends ChangeNotifier implements ChatRealtime {
     try {
       channel.sink.add(jsonEncode(payload));
     } catch (_) {
-      _onClosed();
+      _onClosedFor(_epoch, channel);
     }
   }
 

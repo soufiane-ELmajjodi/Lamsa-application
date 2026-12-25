@@ -10,6 +10,8 @@ class Booking {
     required this.professional,
     required this.dateTime,
     required this.status,
+    this.originalPrice,
+    this.discountAmount = 0,
   });
 
   final String id;
@@ -19,7 +21,16 @@ class Booking {
   final DateTime dateTime;
   final BookingStatus status;
 
+  /// Price before the promotion, when a promotion was applied.
+  final double? originalPrice;
+
+  /// Amount saved thanks to the promotion applied to this booking.
+  final double discountAmount;
+
+  /// Final price paid by the client (service.price already carries the total).
   double get price => service.price;
+
+  bool get hasDiscount => discountAmount > 0;
 }
 
 enum BookingStatus {

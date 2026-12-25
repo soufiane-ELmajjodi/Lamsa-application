@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import get_db
 from ..deps import get_current_user
-from ..errors import conflict, unauthorized
+from ..errors import bad_request, conflict, unauthorized
 from ..models import Booking, Favorite, RefreshToken, Review, Salon, User
 from ..schemas.auth import normalize_moroccan_phone
 from ..security import hash_password, verify_password
@@ -65,6 +65,9 @@ class ChangePasswordIn(BaseModel):
             raise ValueError("Le mot de passe doit contenir au moins 8 caractères")
         if len(value) > 128:
             raise ValueError("Mot de passe trop long")
+        # bcrypt only accepts 72 UTF-8 bytes; reject earlier with a 400.
+        if len(value.encode("utf-8")) > 72:
+            raise ValueError("Mot de passe trop long (72 octets maximum)")
         if not re.search(r"[A-Za-z]", value):
             raise ValueError("Ajoutez au moins une lettre")
         if not re.search(r"\d", value):
@@ -111,9 +114,23 @@ async def update_profile(
     profile = await db.scalar(select(User).where(User.id == user.id))
     if profile is None:
         raise unauthorized("Compte introuvable.")
+    previous_phone = profile.phone
+    if "fullName" in data:
+        if data["fullName"] is None:
+            # Explicit null must not clear the NOT NULL fullName column.
+            data.pop("fullName")
+    if "phone" in data and data["phone"] is None:
+        # A phone-only account would lose its sole login identifier.
+        if not profile.email:
+            raise bad_request(
+                "Impossible de supprimer le numéro : ajoutez d’abord un e-mail."
+            )
     for field in ("fullName", "phone"):
         if field in data:
             setattr(profile, field, data[field])
+    if "phone" in data and profile.phone != previous_phone:
+        # A new phone number has not been verified by OTP yet.
+        profile.phoneVerifiedAt = None
 
     await db.commit()
     await db.refresh(profile)
@@ -126,7 +143,22 @@ async def upload_avatar(
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    data = await file.read()
+    # Read in bounded chunks: never buffer an arbitrarily large upload in
+    # memory before the size check rejects it.
+    from ..config import settings
+
+    limit = settings.MAX_UPLOAD_MB * 1024 * 1024
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = await file.read(1024 * 1024)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+        if total > limit:
+            raise bad_request(f"La photo dépasse {settings.MAX_UPLOAD_MB} Mo.")
+    data = b"".join(chunks)
     return data_response(
         await users_service.save_avatar(
             db, user, data, file.content_type, file.filename or "avatar"

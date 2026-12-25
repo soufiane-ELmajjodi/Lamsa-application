@@ -375,6 +375,9 @@ async def update_city(
     if city is None:
         raise not_found("Ressource introuvable.")
     for field, value in payload.model_dump(exclude_unset=True).items():
+        # Explicit null must not clear the NOT NULL name column.
+        if field == "name" and value is None:
+            continue
         setattr(city, field, value)
     await db.commit()
     await db.refresh(city)
@@ -416,6 +419,9 @@ async def update_category(
     data = payload.model_dump(exclude_unset=True)
     for field in ("name", "icon", "position", "isActive"):
         if field in data:
+            # Explicit null must not clear NOT NULL columns.
+            if data[field] is None and field in ("name", "position", "isActive"):
+                continue
             setattr(category, field, data[field])
     if "audience" in data and data["audience"] is not None:
         category.audience = Audience(data["audience"])

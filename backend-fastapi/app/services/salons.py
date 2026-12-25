@@ -145,12 +145,19 @@ def salon_detail_json(
     services: list[Service],
     counts: dict,
     is_favorite: Optional[bool] = None,
+    promotions: Optional[list] = None,
 ) -> dict:
+    from . import promotions as promotions_service
+
     payload = salon_list_json(salon, services[:3], counts)
     payload.update(
         {
             "timezone": salon.timezone,
             "updatedAt": iso(salon.updatedAt),
+            "promotions": [
+                promotions_service.public_promotion_json(row)
+                for row in (promotions or [])
+            ],
             "images": [
                 {"id": image.id, "url": image.url, "position": image.position}
                 for image in sorted(salon.images, key=lambda item: item.position)
@@ -170,15 +177,15 @@ def salon_detail_json(
                     )
                 ]
                 or [
-                    # Same default week used by availability until the owner
-                    # saves their real hours.
+                    # Same 24/7 default as availability and GET /opening-hours
+                    # until the owner saves their real hours.
                     {
                         "id": None,
                         "salonId": salon.id,
                         "dayOfWeek": day,
                         "isClosed": False,
-                        "opensAtMinutes": 9 * 60,
-                        "closesAtMinutes": 19 * 60,
+                        "opensAtMinutes": 0,
+                        "closesAtMinutes": 24 * 60,
                         "createdAt": None,
                         "updatedAt": None,
                     }
@@ -241,7 +248,7 @@ async def _counts_for(db: AsyncSession, salon_ids: list[str]) -> dict[str, dict]
 
     review_rows = await db.execute(
         select(Review.salonId, func.count())
-        .where(Review.salonId.in_(salon_ids))
+        .where(Review.salonId.in_(salon_ids), Review.isPublished.is_(True))
         .group_by(Review.salonId)
     )
     for salon_id, count in review_rows.all():
@@ -399,7 +406,12 @@ async def get_public_salon(
         key=lambda service: (service.price, service.name),
     )
     counts_rows = await _counts_for(db, [salon.id])
-    return salon_detail_json(salon, services, counts_rows[salon.id], is_favorite)
+    from . import promotions as promotions_service
+
+    promotions = await promotions_service.active_promotions(db, salon.id)
+    return salon_detail_json(
+        salon, services, counts_rows[salon.id], is_favorite, promotions
+    )
 
 
 async def get_salon_services(db: AsyncSession, salon_id_or_slug: str) -> list[dict]:
@@ -666,6 +678,14 @@ async def update_salon(
         "timezone",
     ):
         if field in data:
+            # Explicit JSON null must not clear NOT NULL columns.
+            if data[field] is None and field in (
+                "name",
+                "address",
+                "cityId",
+                "timezone",
+            ):
+                continue
             setattr(salon, field, data[field])
     if "audience" in data and data["audience"] is not None:
         salon.audience = Audience(data["audience"])

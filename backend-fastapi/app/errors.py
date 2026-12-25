@@ -125,6 +125,8 @@ def install_error_handlers(app: FastAPI) -> None:
             return error_response(conflict("Cette valeur est déjà utilisée."))
         if sqlstate == "23503":  # foreign_key_violation
             return error_response(bad_request("Référence invalide."))
+        if sqlstate == "23502":  # not_null_violation
+            return error_response(bad_request("Un champ obligatoire est manquant."))
         return error_response(
             AppError(500, "INTERNAL_ERROR", "Une erreur interne est survenue.")
         )

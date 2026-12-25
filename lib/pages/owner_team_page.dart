@@ -6,7 +6,6 @@ import '../services/owner_service.dart';
 import '../services/owner_tools_service.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
-import '../widgets/feature_locked.dart';
 import '../widgets/section_header.dart';
 
 /// BUSINESS: employee accounts with their own login, service assignment and
@@ -44,6 +43,7 @@ class _OwnerTeamPageState extends State<OwnerTeamPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -61,7 +61,6 @@ class _OwnerTeamPageState extends State<OwnerTeamPage> {
         _loading = false;
         _error = error.message;
       });
-      await showUpgradeForError(context, error, onUpgraded: _load);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -229,11 +228,13 @@ class _OwnerTeamPageState extends State<OwnerTeamPage> {
                                 Navigator.of(sheetContext).pop(true);
                               }
                             } on ApiException catch (error) {
+                              if (!sheetContext.mounted) return;
                               setSheetState(() {
                                 saving = false;
                                 localError = error.message;
                               });
                             } catch (_) {
+                              if (!sheetContext.mounted) return;
                               setSheetState(() {
                                 saving = false;
                                 localError = 'Création impossible.';
@@ -248,9 +249,9 @@ class _OwnerTeamPageState extends State<OwnerTeamPage> {
           ),
         ),
       );
-      if (saved == true) {
+      if (saved == true && mounted) {
         await _load();
-        _show('Compte employé créé.');
+        if (mounted) _show('Compte employé créé.');
       }
     } finally {
       // Controllers are intentionally left to GC: disposing them here would
@@ -261,7 +262,9 @@ class _OwnerTeamPageState extends State<OwnerTeamPage> {
   Future<void> _toggleAccount(EmployeeInfo employee, bool active) async {
     try {
       await _tools.updateEmployee(employee.id, isActive: active);
+      if (!mounted) return;
       await _load();
+      if (!mounted) return;
       _show(
         active
             ? '${employee.displayName} peut de nouveau se connecter.'
@@ -301,6 +304,7 @@ class _OwnerTeamPageState extends State<OwnerTeamPage> {
           ];
     final hours = [...source];
     var saving = false;
+    String? scheduleError;
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -339,24 +343,55 @@ class _OwnerTeamPageState extends State<OwnerTeamPage> {
                         if (index >= 0) hours[index] = updated;
                       }),
                     ),
+                  if (scheduleError != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      scheduleError!,
+                      style: TextStyle(
+                        color: palette.danger,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
                   const SizedBox(height: 12),
                   FilledButton(
                     onPressed: saving
                         ? null
                         : () async {
-                            setSheetState(() => saving = true);
+                            final invalid = hours.any(
+                              (hour) =>
+                                  !hour.isClosed &&
+                                  hour.opensAtMinutes >= hour.closesAtMinutes,
+                            );
+                            if (invalid) {
+                              setSheetState(() {
+                                scheduleError =
+                                    'L’ouverture doit précéder la fermeture.';
+                              });
+                              return;
+                            }
+                            setSheetState(() {
+                              saving = true;
+                              scheduleError = null;
+                            });
                             try {
                               await _tools.replaceSchedule(employee.id, hours);
                               if (sheetContext.mounted) {
                                 Navigator.of(sheetContext).pop(true);
                               }
                             } on ApiException catch (error) {
-                              setSheetState(() => saving = false);
-                              if (sheetContext.mounted) {
-                                ScaffoldMessenger.of(sheetContext).showSnackBar(
-                                  SnackBar(content: Text(error.message)),
-                                );
-                              }
+                              if (!sheetContext.mounted) return;
+                              setSheetState(() {
+                                saving = false;
+                                scheduleError = error.message;
+                              });
+                            } catch (_) {
+                              if (!sheetContext.mounted) return;
+                              setSheetState(() {
+                                saving = false;
+                                scheduleError = 'Enregistrement impossible.';
+                              });
                             }
                           },
                     child: Text(saving ? 'Enregistrement…' : 'Enregistrer'),
@@ -368,9 +403,9 @@ class _OwnerTeamPageState extends State<OwnerTeamPage> {
         },
       ),
     );
-    if (saved == true) {
+    if (saved == true && mounted) {
       await _load();
-      _show('Planning enregistré.');
+      if (mounted) _show('Planning enregistré.');
     }
   }
 
@@ -502,7 +537,9 @@ class _EmployeeCard extends StatelessWidget {
                   ],
                 ),
               ),
-              if (employee.hasLogin)
+              // The owner's own profile row has no login switch: its User
+              // account is the owner account, not an employee login.
+              if (employee.hasLogin && !employee.isOwner)
                 Switch(value: employee.loginEnabled, onChanged: onToggle),
             ],
           ),

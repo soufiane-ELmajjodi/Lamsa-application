@@ -101,7 +101,9 @@ class ApiSalonRepository implements SalonRepository {
 
   @override
   Future<Salon?> fetchDetail(String id) async {
-    final response = await _client.get('/salons/$id');
+    // auth: true so the API can include `isFavorite` for signed-in users;
+    // anonymous calls simply send no Authorization header.
+    final response = await _client.get('/salons/$id', auth: true);
     final data = response['data'];
     if (data is! Map<String, dynamic>) return byId(id);
     final salon = _salonFromJson(data, detail: true);
@@ -226,6 +228,10 @@ class ApiSalonRepository implements SalonRepository {
             in (json['businessCategories'] as List?) ?? const [])
           if (category is String) category,
       ],
+      promotions: [
+        for (final promotion in _asList(json['promotions']))
+          SalonPromotion.fromJson(promotion),
+      ],
     );
   }
 
@@ -284,6 +290,7 @@ class ApiSalonRepository implements SalonRepository {
       if (opens < earliest) earliest = opens;
       if (closes > latest) latest = closes;
     }
+    if (earliest <= 0 && latest >= 24 * 60) return '24h/24';
     return '${_hhmm(earliest)} – ${_hhmm(latest)}';
   }
 

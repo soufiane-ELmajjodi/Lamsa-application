@@ -8,7 +8,6 @@ import '../../models/user.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_logo.dart';
 import 'login_page.dart';
-import 'plan_selection_page.dart';
 import 'register_page.dart';
 
 /// First page after opening the app (logged out): an animated, full-screen
@@ -172,16 +171,24 @@ class _AuthLandingPageState extends State<AuthLandingPage>
     _video = null;
     _videoReady = false;
     await old?.dispose();
-    if (!mounted) return;
+    // didChangeDependencies may have enabled "reduce motion" while the old
+    // controller was disposing.
+    if (!mounted || _reduceMotion) return;
     final slide = _slides[_index];
     final controller = VideoPlayerController.asset(slide.video);
     _video = controller;
     try {
       await controller.initialize();
       if (!mounted || _video != controller) return;
+      if (_reduceMotion) {
+        _video = null;
+        await controller.dispose();
+        return;
+      }
       await controller.setLooping(true);
       await controller.setVolume(0);
       await controller.play();
+      if (!mounted || _video != controller) return;
       setState(() => _videoReady = true);
     } catch (_) {
       // The photo underneath remains a graceful fallback.
@@ -226,11 +233,7 @@ class _AuthLandingPageState extends State<AuthLandingPage>
     final wide = MediaQuery.sizeOf(context).width >= 700;
 
     final loginButton = OutlinedButton(
-      onPressed: () => _open(
-        _role == UserRole.provider
-            ? const PlanSelectionPage()
-            : const LoginPage(),
-      ),
+      onPressed: () => _open(const LoginPage()),
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
         side: const BorderSide(color: Colors.white54),
@@ -240,20 +243,14 @@ class _AuthLandingPageState extends State<AuthLandingPage>
       child: const Text('Se connecter'),
     );
     final registerButton = FilledButton(
-      onPressed: () => _open(
-        _role == UserRole.provider
-            ? const PlanSelectionPage()
-            : RegisterPage(initialRole: _role),
-      ),
+      onPressed: () => _open(RegisterPage(initialRole: _role)),
       style: FilledButton.styleFrom(
         backgroundColor: palette.gold,
         foregroundColor: palette.onGold,
         minimumSize: const Size.fromHeight(54),
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
       ),
-      child: Text(
-        _role == UserRole.provider ? 'Choisir ma formule' : 'Créer un compte',
-      ),
+      child: const Text('Créer un compte'),
     );
 
     return Scaffold(

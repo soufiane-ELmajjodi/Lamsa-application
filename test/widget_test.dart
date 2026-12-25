@@ -103,6 +103,30 @@ void main() {
     expect(find.textContaining('Compte professionnel'), findsOneWidget);
   });
 
+  testWidgets('professionals sign up free without a plan chooser', (
+    tester,
+  ) async {
+    appState = AppState(
+      auth: LocalAuthService(),
+      repository: MockSalonRepository(),
+    );
+    await tester.pumpWidget(const LamsaApp());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.text('Professionnel'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Choisir ma formule'), findsNothing);
+    expect(find.text('Créer un compte'), findsOneWidget);
+
+    await tester.tap(find.text('Créer un compte'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('Choisir ma formule'), findsNothing);
+    expect(find.text('Créer un compte professionnel'), findsOneWidget);
+  });
+
   testWidgets('the welcome phrases rotate', (tester) async {
     appState = AppState(
       auth: LocalAuthService(),

@@ -8,7 +8,7 @@ from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import settings
-from ..errors import bad_request, not_found
+from ..errors import bad_request, conflict, not_found
 from ..models import (
     AvailabilityException,
     Booking,
@@ -16,8 +16,10 @@ from ..models import (
     OpeningHour,
     Professional,
     ProfessionalSchedule,
+    ProfessionalService,
     Salon,
     Service,
+    User,
 )
 from ..timeutil import (
     add_days,
@@ -95,8 +97,6 @@ def intervals_overlap(a_start: datetime, a_end: datetime, b_start: datetime, b_e
 
 def effective_window(ctx: SlotContext) -> Optional[tuple[int, int]]:
     weekly = next((w for w in ctx.opening_hours if w.day_of_week == ctx.day_of_week), None)
-    if weekly is None or weekly.is_closed:
-        return None
 
     salon_exception = next(
         (e for e in ctx.exceptions if e.date == ctx.date_iso and e.professional_id is None),
@@ -112,17 +112,23 @@ def effective_window(ctx: SlotContext) -> Optional[tuple[int, int]]:
     if staff_exception is not None and staff_exception.is_closed:
         return None
 
+    # An open date exception also reopens a day that is closed or missing in
+    # the weekly schedule (e.g. exceptional opening on a usual day off).
+    has_open_exception = salon_exception is not None or staff_exception is not None
+    if not has_open_exception and (weekly is None or weekly.is_closed):
+        return None
+
     opens_at = _first_not_none(
         staff_exception.opens_at_minutes if staff_exception else None,
         salon_exception.opens_at_minutes if salon_exception else None,
-        weekly.opens_at_minutes,
+        weekly.opens_at_minutes if weekly is not None else None,
     )
     closes_at = _first_not_none(
         staff_exception.closes_at_minutes if staff_exception else None,
         salon_exception.closes_at_minutes if salon_exception else None,
-        weekly.closes_at_minutes,
+        weekly.closes_at_minutes if weekly is not None else None,
     )
-    if opens_at >= closes_at:
+    if opens_at is None or closes_at is None or opens_at >= closes_at:
         return None
     return opens_at, closes_at
 
@@ -187,7 +193,9 @@ def validate_requested_window(
         return "OUTSIDE_OPENING_HOURS"
     if start_minutes < window[0] or end_minutes > window[1]:
         return "OUTSIDE_OPENING_HOURS"
-    if start_minutes % ctx.granularity_minutes != 0:
+    # Slots are generated from the opening minute (compute_slots), so the grid
+    # is anchored on the window start — not on midnight.
+    if (start_minutes - window[0]) % ctx.granularity_minutes != 0:
         return "OFF_GRID"
     if any(
         intervals_overlap(start_at, end_at, interval.start_at, interval.end_at)
@@ -225,14 +233,28 @@ async def build_availability_context(
 
     if professional_id:
         professional = await db.scalar(
-            select(Professional).where(
+            select(Professional)
+            .outerjoin(User, User.id == Professional.userId)
+            .where(
                 Professional.id == professional_id,
                 Professional.salonId == salon.id,
                 Professional.isActive.is_(True),
+                or_(Professional.userId.is_(None), User.isActive.is_(True)),
             )
         )
         if professional is None:
             raise not_found("Professionnel introuvable pour ce salon.")
+        # Same assignment rule as booking creation: a professional with an
+        # explicit service list only offers the services on it.
+        assignments = (
+            await db.scalars(
+                select(ProfessionalService.serviceId).where(
+                    ProfessionalService.professionalId == professional.id
+                )
+            )
+        ).all()
+        if assignments and service.id not in assignments:
+            raise conflict("Ce professionnel ne réalise pas cette prestation.")
 
     today_iso = local_date_iso(now_utc(), salon.timezone)
     max_iso = add_days(today_iso, settings.MAX_ADVANCE_DAYS)

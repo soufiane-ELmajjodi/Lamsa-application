@@ -12,7 +12,7 @@ from sqlalchemy.orm import selectinload
 
 from ..errors import bad_request, conflict, not_found
 from ..ids import cuid
-from ..models import Promotion, Service, User
+from ..models import Promotion, Salon, Service, User
 from ..services.salons import assert_salon_access
 from ..timeutil import parse_iso_date
 from ..utils import iso, money
@@ -98,12 +98,12 @@ async def _service_for_salon(
 
 
 async def list_promotions(db: AsyncSession, user: User, salon_id: str) -> list[dict]:
-    await assert_salon_access(db, salon_id, user)
+    salon = await assert_salon_access(db, salon_id, user)
     rows = (
         await db.scalars(
             select(Promotion)
             .options(selectinload(Promotion.service))
-            .where(Promotion.salonId == salon_id)
+            .where(Promotion.salonId == salon.id)
             .order_by(Promotion.createdAt.desc())
         )
     ).all()
@@ -111,16 +111,16 @@ async def list_promotions(db: AsyncSession, user: User, salon_id: str) -> list[d
 
 
 async def create_promotion(db: AsyncSession, user: User, salon_id: str, payload) -> dict:
-    await assert_salon_access(db, salon_id, user)
+    salon = await assert_salon_access(db, salon_id, user)
     _validate_payload(payload.kind, payload.discountType, payload.value)
     starts_at = _parse_moment(payload.startsAt)
     ends_at = _parse_moment(payload.endsAt)
     if ends_at <= starts_at:
         raise bad_request("La date de fin doit être après la date de début.")
-    service = await _service_for_salon(db, salon_id, payload.serviceId)
+    service = await _service_for_salon(db, salon.id, payload.serviceId)
     row = Promotion(
         id=cuid(),
-        salonId=salon_id,
+        salonId=salon.id,
         serviceId=service.id if service else None,
         title=payload.title,
         description=payload.description or None,
@@ -194,6 +194,52 @@ def _discount_amount(promotion: Promotion, price: Decimal) -> Decimal:
     return amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
+async def active_promotions(
+    db: AsyncSession, salon_id: str, at: Optional[datetime] = None
+) -> list[Promotion]:
+    """Currently running promotions for a salon, gated by the owner's plan."""
+    moment = at or _now()
+    from . import subscriptions as subscriptions_service
+
+    owner = await db.scalar(
+        select(User)
+        .join(Salon, Salon.ownerId == User.id)
+        .where(Salon.id == salon_id)
+    )
+    if owner is None or not await subscriptions_service.has_feature(
+        db, owner, "promotions"
+    ):
+        return []
+    rows = (
+        await db.scalars(
+            select(Promotion)
+            .where(
+                Promotion.salonId == salon_id,
+                Promotion.isActive.is_(True),
+                Promotion.startsAt <= moment,
+                Promotion.endsAt > moment,
+            )
+            .order_by(Promotion.createdAt.asc())
+        )
+    ).all()
+    return list(rows)
+
+
+def public_promotion_json(row: Promotion) -> dict:
+    """Client-facing promotion details shown during booking."""
+    return {
+        "id": row.id,
+        "serviceId": row.serviceId,
+        "title": row.title,
+        "description": row.description,
+        "kind": row.kind,
+        "discountType": row.discountType,
+        "value": money(row.value) or 0,
+        "startsAt": iso(row.startsAt),
+        "endsAt": iso(row.endsAt),
+    }
+
+
 async def best_discount(
     db: AsyncSession,
     salon_id: str,
@@ -202,18 +248,13 @@ async def best_discount(
     at: datetime,
 ) -> tuple[Decimal, Decimal, Optional[Promotion]]:
     """Return ``(final_price, discount, promotion)`` for the best active offer."""
-    rows = (
-        await db.scalars(
-            select(Promotion).where(
-                Promotion.salonId == salon_id,
-                Promotion.isActive.is_(True),
-                Promotion.startsAt <= at,
-                Promotion.endsAt > at,
-                (Promotion.serviceId.is_(None))
-                | (Promotion.serviceId == service_id),
-            )
-        )
-    ).all()
+    # A downgraded salon can no longer manage/disable its promotions, so old
+    # offers must stop discounting bookings once the feature is gone.
+    rows = [
+        row
+        for row in await active_promotions(db, salon_id, at)
+        if row.serviceId is None or row.serviceId == service_id
+    ]
     best: Optional[Promotion] = None
     best_amount = Decimal("0")
     for row in rows:

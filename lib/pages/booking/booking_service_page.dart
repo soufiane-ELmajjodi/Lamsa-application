@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material;
 
 import '../../l10n/app_text.dart';
 
@@ -45,6 +46,23 @@ class _BookingServicePageState extends State<BookingServicePage> {
     Navigator.of(context).push(next);
   }
 
+  /// Clicking a promotion selects its service (the targeted one, or the first
+  /// eligible service for a salon-wide offer) and goes straight to the next
+  /// booking step.
+  void _reservePromotion(SalonPromotion promotion) {
+    Service? target;
+    for (final service in widget.draft.salon.services) {
+      if (promotion.appliesTo(service.id) &&
+          promotion.discountFor(service.price) > 0) {
+        target = service;
+        break;
+      }
+    }
+    if (target == null || !mounted) return;
+    setState(() => _selected = target);
+    _continue();
+  }
+
   @override
   Widget build(BuildContext context) {
     final salon = widget.draft.salon;
@@ -64,9 +82,22 @@ class _BookingServicePageState extends State<BookingServicePage> {
             )
           : Column(
               children: [
+                if (salon.promotions.isNotEmpty) ...[
+                  _PromotionBanner(
+                    promotions: salon.promotions,
+                    services: services,
+                    onReserve: _reservePromotion,
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 for (final service in services)
                   _ServiceOption(
                     service: service,
+                    promotion: bestPromotionFor(
+                      salon.promotions,
+                      service.id,
+                      service.price,
+                    ),
                     selected: _selected?.id == service.id,
                     onTap: () => setState(() => _selected = service),
                   ),
@@ -81,9 +112,11 @@ class _ServiceOption extends StatelessWidget {
     required this.service,
     required this.selected,
     required this.onTap,
+    this.promotion,
   });
 
   final Service service;
+  final SalonPromotion? promotion;
   final bool selected;
   final VoidCallback onTap;
 
@@ -91,6 +124,7 @@ class _ServiceOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
     final text = Theme.of(context).textTheme;
+    final offer = promotion;
     return Semantics(
       button: true,
       selected: selected,
@@ -151,7 +185,7 @@ class _ServiceOption extends StatelessWidget {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
+                          material.Text(
                             service.name,
                             style: text.titleSmall?.copyWith(fontSize: 14),
                           ),
@@ -163,16 +197,78 @@ class _ServiceOption extends StatelessWidget {
                               fontSize: 11.5,
                             ),
                           ),
+                          if (offer != null) ...[
+                            const SizedBox(height: 5),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 2.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color: palette.gold.withValues(
+                                  alpha: palette.isDark ? 0.24 : 0.14,
+                                ),
+                                borderRadius: BorderRadius.circular(16),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.local_offer_rounded,
+                                    color: palette.goldDeep,
+                                    size: 10,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: material.Text(
+                                      '${offer.title} · ${offer.valueLabel}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: palette.goldDeep,
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Text(
-                      Formatters.price(service.price),
-                      style: text.titleSmall?.copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w800,
-                      ),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        if (offer != null) ...[
+                          Text(
+                            Formatters.price(offer.priceFor(service.price)),
+                            style: text.titleSmall?.copyWith(
+                              color: palette.goldDeep,
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 1),
+                          Text(
+                            Formatters.price(service.price),
+                            style: text.bodySmall?.copyWith(
+                              color: palette.muted,
+                              fontSize: 10.5,
+                              decoration: TextDecoration.lineThrough,
+                            ),
+                          ),
+                        ] else
+                          Text(
+                            Formatters.price(service.price),
+                            style: text.titleSmall?.copyWith(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -180,6 +276,176 @@ class _ServiceOption extends StatelessWidget {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Lists the salon's running promotions above the services to book.
+class _PromotionBanner extends StatelessWidget {
+  const _PromotionBanner({
+    required this.promotions,
+    required this.services,
+    required this.onReserve,
+  });
+
+  final List<SalonPromotion> promotions;
+  final List<Service> services;
+  final ValueChanged<SalonPromotion> onReserve;
+
+  String _scopeLabel(BuildContext context, SalonPromotion promotion) {
+    if (promotion.serviceId == null) {
+      return context.tr('Offre valable sur toutes les prestations');
+    }
+    String? name;
+    for (final service in services) {
+      if (service.id == promotion.serviceId) {
+        name = service.name;
+        break;
+      }
+    }
+    final base = context.tr('Offre valable sur cette prestation');
+    return name == null ? base : '$base : $name';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = AppPalette.of(context);
+    final text = Theme.of(context).textTheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            palette.gold.withValues(alpha: palette.isDark ? 0.22 : 0.14),
+            palette.beigeSoft,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: palette.gold.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.local_offer_rounded,
+                color: palette.goldDeep,
+                size: 14,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                'Promotion en cours',
+                style: text.labelSmall?.copyWith(
+                  color: palette.goldDeep,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.8,
+                ),
+              ),
+            ],
+          ),
+          for (final promotion in promotions) ...[
+            const SizedBox(height: 6),
+            Material(
+              color: Colors.transparent,
+              child: InkWell(
+                key: ValueKey('promotion-reserve-${promotion.id}'),
+                onTap: () => onReserve(promotion),
+                borderRadius: BorderRadius.circular(14),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 4,
+                    horizontal: 2,
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            material.Text(
+                              promotion.title,
+                              style: text.titleSmall?.copyWith(fontSize: 13.5),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _scopeLabel(context, promotion),
+                              style: text.bodySmall?.copyWith(
+                                color: palette.muted,
+                                fontSize: 11,
+                              ),
+                            ),
+                            if (promotion.description != null &&
+                                promotion.description!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              material.Text(
+                                promotion.description!.trim(),
+                                style: text.bodySmall?.copyWith(
+                                  color: palette.inkSoft,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: palette.gold,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              promotion.valueLabel,
+                              style: TextStyle(
+                                color: palette.onGold,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                'Réserver',
+                                style: text.labelSmall?.copyWith(
+                                  color: palette.goldDeep,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                              const SizedBox(width: 2),
+                              Icon(
+                                Icons.arrow_forward_rounded,
+                                color: palette.goldDeep,
+                                size: 13,
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

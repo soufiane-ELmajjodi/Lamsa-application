@@ -9,6 +9,8 @@ import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/liquid_glass.dart';
+import '../widgets/premium_glass.dart';
+import '../widgets/premium_profile_card.dart';
 import '../widgets/premium_widgets.dart';
 import '../widgets/section_header.dart';
 import '../widgets/rating_stars.dart';
@@ -175,25 +177,22 @@ class _ProfileHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
     final text = Theme.of(context).textTheme;
-    return LiquidGlass(
-      radius: 26,
-      blur: 22,
-      glow: 0.55,
-      frost: 0.14,
-      padding: const EdgeInsets.all(18),
+    final bio = profile.bio?.trim() ?? '';
+    final title = profile.title?.trim() ?? '';
+    return DarkGlassCard(
+      radius: 28,
+      padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AppAvatar(
+              GradientRingAvatar(
                 label: Formatters.initials(profile.name),
                 imageUrl: profile.avatarUrl,
-                size: 76,
-                ring: true,
+                size: 80,
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -203,39 +202,39 @@ class _ProfileHeader extends StatelessWidget {
                     material.Text(
                       profile.name,
                       style: text.headlineSmall?.copyWith(
-                        color: palette.ink,
+                        color: Colors.white,
                         fontWeight: FontWeight.w800,
+                        height: 1.15,
                       ),
                     ),
-                    if (profile.title != null &&
-                        profile.title!.trim().isNotEmpty) ...[
-                      const SizedBox(height: 3),
+                    if (title.isNotEmpty) ...[
+                      const SizedBox(height: 4),
                       material.Text(
-                        profile.title!,
-                        style: TextStyle(color: palette.muted, fontSize: 12.5),
+                        title,
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.66),
+                          fontSize: 12.5,
+                        ),
                       ),
                     ],
-                    const SizedBox(height: 9),
-                    Row(
-                      children: [
-                        RatingStars(
-                          rating: profile.rating,
-                          reviewCount: profile.reviewCount,
-                          size: 13,
-                        ),
-                      ],
+                    const SizedBox(height: 10),
+                    RatingStars(
+                      rating: profile.rating,
+                      reviewCount: profile.reviewCount,
+                      size: 13,
+                      onDark: true,
                     ),
                   ],
                 ),
               ),
             ],
           ),
-          if (profile.bio != null && profile.bio!.trim().isNotEmpty) ...[
+          if (bio.isNotEmpty) ...[
             const SizedBox(height: 14),
             material.Text(
-              profile.bio!,
+              bio,
               style: TextStyle(
-                color: palette.inkSoft,
+                color: Colors.white.withValues(alpha: 0.72),
                 fontSize: 12.5,
                 height: 1.5,
               ),
@@ -254,24 +253,21 @@ class _SalonCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    return LiquidGlass(
-      radius: 20,
-      blur: 16,
-      glow: 0.35,
-      frost: 0.12,
-      padding: const EdgeInsets.all(12),
+    return PremiumGlassPanel(
+      radius: 18,
+      glow: 0.6,
+      padding: const EdgeInsets.all(10),
       child: Row(
         children: [
           SizedBox(
-            width: 52,
-            height: 52,
+            width: 46,
+            height: 46,
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
               child: SalonImage(url: salon.coverImage),
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -280,18 +276,21 @@ class _SalonCard extends StatelessWidget {
                   salon.name,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: palette.ink,
-                    fontSize: 13.5,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 material.Text(
                   salon.city,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: palette.muted, fontSize: 11),
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.62),
+                    fontSize: 10.5,
+                  ),
                 ),
               ],
             ),
@@ -303,17 +302,18 @@ class _SalonCard extends StatelessWidget {
               Text(
                 context.tr('SALON'),
                 style: TextStyle(
-                  color: palette.muted,
-                  fontSize: 8,
+                  color: Colors.white.withValues(alpha: 0.5),
+                  fontSize: 7.5,
                   fontWeight: FontWeight.w800,
-                  letterSpacing: 1.2,
+                  letterSpacing: 1.1,
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 2),
               RatingStars(
                 rating: salon.rating,
                 reviewCount: salon.reviewCount,
-                size: 10,
+                size: 9.5,
+                onDark: true,
               ),
             ],
           ),

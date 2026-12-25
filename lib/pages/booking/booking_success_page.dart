@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material;
 
 import '../../l10n/app_text.dart';
 
@@ -6,14 +7,22 @@ import '../../models/booking.dart';
 import '../../theme/app_layout.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/formatters.dart';
+import '../../widgets/booking_chat_button.dart';
 import '../../widgets/liquid_glass.dart';
 import '../../widgets/premium_widgets.dart';
 import '../bookings_page.dart';
 
 class BookingSuccessPage extends StatelessWidget {
-  const BookingSuccessPage({super.key, required this.booking});
+  const BookingSuccessPage({
+    super.key,
+    required this.booking,
+    this.promotionTitle,
+  });
 
   final Booking booking;
+
+  /// Title of the promotion applied when the booking was created.
+  final String? promotionTitle;
 
   @override
   Widget build(BuildContext context) {
@@ -23,10 +32,19 @@ class BookingSuccessPage extends StatelessWidget {
       body: SafeArea(
         child: ContentWidth(
           max: 620,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
-            child: Column(
-              children: [
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight: (constraints.maxHeight - 48).clamp(
+                    0.0,
+                    double.infinity,
+                  ),
+                ),
+                child: IntrinsicHeight(
+                  child: Column(
+                    children: [
                 const Spacer(),
                 TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0.4, end: 1),
@@ -114,15 +132,90 @@ class BookingSuccessPage extends StatelessWidget {
                               ],
                             ),
                           ),
-                          Text(
-                            Formatters.price(booking.price),
-                            style: text.titleSmall?.copyWith(
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                            ),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              if (booking.hasDiscount)
+                                Text(
+                                  Formatters.price(
+                                    booking.originalPrice ??
+                                        booking.price + booking.discountAmount,
+                                  ),
+                                  style: text.bodySmall?.copyWith(
+                                    color: palette.muted,
+                                    fontSize: 10.5,
+                                    decoration: TextDecoration.lineThrough,
+                                  ),
+                                ),
+                              Text(
+                                Formatters.price(booking.price),
+                                style: text.titleSmall?.copyWith(
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w800,
+                                  color: booking.hasDiscount
+                                      ? palette.goldDeep
+                                      : null,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
+                      if (booking.hasDiscount) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            color: palette.gold.withValues(
+                              alpha: palette.isDark ? 0.16 : 0.10,
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(
+                                Icons.local_offer_rounded,
+                                color: palette.goldDeep,
+                                size: 14,
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: (promotionTitle ?? '').trim().isEmpty
+                                    ? Text(
+                                        'Promotion appliquée',
+                                        style: text.labelMedium?.copyWith(
+                                          color: palette.goldDeep,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      )
+                                    : material.Text(
+                                        promotionTitle!.trim(),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: text.labelMedium?.copyWith(
+                                          color: palette.goldDeep,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                '-${Formatters.price(booking.discountAmount)}',
+                                style: text.labelMedium?.copyWith(
+                                  color: palette.goldDeep,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                       const Divider(height: 24),
                       Row(
                         children: [
@@ -132,11 +225,15 @@ class BookingSuccessPage extends StatelessWidget {
                             size: 17,
                           ),
                           const SizedBox(width: 8),
-                          Text(
-                            Formatters.fullDate(booking.dateTime),
-                            style: text.bodySmall?.copyWith(fontSize: 12),
+                          Expanded(
+                            child: Text(
+                              Formatters.fullDate(booking.dateTime),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.bodySmall?.copyWith(fontSize: 12),
+                            ),
                           ),
-                          const Spacer(),
+                          const SizedBox(width: 8),
                           Icon(
                             Icons.schedule_rounded,
                             color: palette.goldDeep,
@@ -164,13 +261,17 @@ class BookingSuccessPage extends StatelessWidget {
                               size: 17,
                             ),
                             const SizedBox(width: 8),
-                            Text(
-                              booking.professional!.name,
-                              style: text.bodySmall?.copyWith(fontSize: 12),
+                            Expanded(
+                              child: Text(
+                                booking.professional!.name,
+                                style: text.bodySmall?.copyWith(fontSize: 12),
+                              ),
                             ),
                           ],
                         ),
                       ],
+                      const SizedBox(height: 14),
+                      BookingChatButton(booking: booking, expanded: true),
                     ],
                   ),
                 ),
@@ -209,6 +310,9 @@ class BookingSuccessPage extends StatelessWidget {
                   child: const Text('Retour à l’accueil'),
                 ),
               ],
+                  ),
+                ),
+              ),
             ),
           ),
         ),

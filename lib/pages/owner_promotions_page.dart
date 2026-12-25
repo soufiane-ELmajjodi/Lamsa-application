@@ -7,7 +7,6 @@ import '../services/owner_tools_service.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
-import '../widgets/feature_locked.dart';
 import '../widgets/section_header.dart';
 
 /// PRO: create and manage promotions and discounts. The API applies the best
@@ -43,6 +42,7 @@ class _OwnerPromotionsPageState extends State<OwnerPromotionsPage> {
   }
 
   Future<void> _load() async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -60,7 +60,6 @@ class _OwnerPromotionsPageState extends State<OwnerPromotionsPage> {
         _loading = false;
         _error = error.message;
       });
-      await showUpgradeForError(context, error, onUpgraded: _load);
     } catch (_) {
       if (!mounted) return;
       setState(() {
@@ -291,11 +290,13 @@ class _OwnerPromotionsPageState extends State<OwnerPromotionsPage> {
                                 Navigator.of(sheetContext).pop(true);
                               }
                             } on ApiException catch (error) {
+                              if (!sheetContext.mounted) return;
                               setSheetState(() {
                                 saving = false;
                                 localError = error.message;
                               });
                             } catch (_) {
+                              if (!sheetContext.mounted) return;
                               setSheetState(() {
                                 saving = false;
                                 localError = 'Enregistrement impossible.';
@@ -310,9 +311,9 @@ class _OwnerPromotionsPageState extends State<OwnerPromotionsPage> {
           ),
         ),
       );
-      if (saved == true) {
+      if (saved == true && mounted) {
         await _load();
-        _show('Promotion enregistrée.');
+        if (mounted) _show('Promotion enregistrée.');
       }
     } finally {
       // Leave controllers to GC while the bottom sheet closes.
@@ -342,8 +343,9 @@ class _OwnerPromotionsPageState extends State<OwnerPromotionsPage> {
     if (confirmed != true) return;
     try {
       await _tools.deletePromotion(promotion.id);
+      if (!mounted) return;
       await _load();
-      _show('Promotion supprimée.');
+      if (mounted) _show('Promotion supprimée.');
     } on ApiException catch (error) {
       _show(error.message);
     }
@@ -534,11 +536,19 @@ class _DateField extends StatelessWidget {
   Widget build(BuildContext context) {
     return OutlinedButton(
       onPressed: () async {
+        final now = DateTime.now();
+        final initial = DateTime(date.year, date.month, date.day);
+        final today = DateTime(now.year, now.month, now.day);
+        // initialDate must lie inside [firstDate, lastDate]: editing an old or
+        // far-future promotion would otherwise trip the picker's assertions.
+        final firstDate = initial.isBefore(today) ? initial : today;
+        final maxDate = today.add(const Duration(days: 365));
+        final lastDate = initial.isAfter(maxDate) ? initial : maxDate;
         final picked = await showDatePicker(
           context: context,
-          initialDate: date,
-          firstDate: DateTime.now().subtract(const Duration(days: 1)),
-          lastDate: DateTime.now().add(const Duration(days: 365)),
+          initialDate: initial,
+          firstDate: firstDate,
+          lastDate: lastDate,
         );
         if (picked != null) onChanged(picked);
       },

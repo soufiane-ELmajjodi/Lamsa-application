@@ -5,13 +5,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from ..errors import bad_request, conflict, not_found
 from ..ids import cuid
 from ..models import (
+    AvailabilityException,
     Booking,
     BookingStatus,
     OpeningHour,
@@ -95,7 +96,7 @@ async def _load_employee(
 async def list_employees(
     db: AsyncSession, user: User, salon_id: str
 ) -> list[dict]:
-    await assert_salon_access(db, salon_id, user)
+    salon = await assert_salon_access(db, salon_id, user)
     rows = (
         await db.scalars(
             select(Professional)
@@ -104,7 +105,7 @@ async def list_employees(
                 selectinload(Professional.services),
                 selectinload(Professional.schedules),
             )
-            .where(Professional.salonId == salon_id)
+            .where(Professional.salonId == salon.id)
             .order_by(Professional.createdAt.asc())
         )
     ).all()
@@ -133,7 +134,7 @@ async def _link_services(
 async def create_employee(
     db: AsyncSession, user: User, salon_id: str, payload
 ) -> dict:
-    await assert_salon_access(db, salon_id, user)
+    salon = await assert_salon_access(db, salon_id, user)
     email = payload.email.strip().lower()
     existing_email = await db.scalar(select(User.id).where(User.email == email))
     if existing_email is not None:
@@ -160,7 +161,7 @@ async def create_employee(
     )
     professional = Professional(
         id=cuid(),
-        salonId=salon_id,
+        salonId=salon.id,
         userId=account.id,
         displayName=payload.displayName,
         title=payload.title,
@@ -171,7 +172,7 @@ async def create_employee(
     db.add(account)
     db.add(professional)
     await db.flush()
-    await _link_services(db, salon_id, professional.id, payload.serviceIds)
+    await _link_services(db, salon.id, professional.id, payload.serviceIds)
     await db.commit()
     return employee_json(await _load_employee(db, user, professional.id), True)
 
@@ -201,11 +202,11 @@ async def update_employee(
 async def list_schedules(
     db: AsyncSession, user: User, salon_id: str
 ) -> dict:
-    await assert_salon_access(db, salon_id, user)
+    salon = await assert_salon_access(db, salon_id, user)
     salon_hours = (
         await db.scalars(
             select(OpeningHour)
-            .where(OpeningHour.salonId == salon_id)
+            .where(OpeningHour.salonId == salon.id)
             .order_by(OpeningHour.dayOfWeek.asc())
         )
     ).all()
@@ -218,11 +219,12 @@ async def list_schedules(
         }
         for row in salon_hours
     ] or [
+        # Same 24/7 default as availability until the owner saves real hours.
         {
             "dayOfWeek": day,
             "isClosed": False,
-            "opensAtMinutes": 540,
-            "closesAtMinutes": 1200,
+            "opensAtMinutes": 0,
+            "closesAtMinutes": 24 * 60,
         }
         for day in range(7)
     ]
@@ -285,11 +287,12 @@ async def self_schedule(db: AsyncSession, user_id: str) -> dict:
         }
         for item in salon_hours
     ] or [
+        # Same 24/7 default as availability until the owner saves real hours.
         {
             "dayOfWeek": day,
             "isClosed": False,
-            "opensAtMinutes": 540,
-            "closesAtMinutes": 1200,
+            "opensAtMinutes": 0,
+            "closesAtMinutes": 24 * 60,
         }
         for day in range(7)
     ]
@@ -310,7 +313,9 @@ async def assign_booking(
 ) -> dict:
     from . import bookings as bookings_service
 
-    booking = await db.scalar(select(Booking).where(Booking.id == booking_id))
+    booking = await db.scalar(
+        select(Booking).where(Booking.id == booking_id).with_for_update()
+    )
     if booking is None:
         raise not_found("Réservation introuvable.")
     salon = await assert_salon_access(db, booking.salonId, user)
@@ -338,23 +343,14 @@ async def assign_booking(
     }:
         raise conflict("Cet employé ne réalise pas cette prestation.")
 
-    if professional.schedules and professional.id != booking.professionalId:
-        local_day = day_of_week(local_date_iso(booking.startAt, salon.timezone))
-        start_minutes = minutes_of_day(booking.startAt, salon.timezone)
-        end_minutes = minutes_of_day(booking.endAt, salon.timezone)
-        window = next(
-            (item for item in professional.schedules if item.dayOfWeek == local_day),
-            None,
+    if professional.id != booking.professionalId:
+        await _assert_assignable(db, salon, professional, booking)
+        # Same per-professional advisory lock as booking creation: two
+        # concurrent assignments to the same employee serialize here.
+        await db.execute(
+            text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+            {"key": f"booking:{professional.id}"},
         )
-        if (
-            window is None
-            or window.isClosed
-            or start_minutes < window.opensAtMinutes
-            or end_minutes > window.closesAtMinutes
-        ):
-            raise conflict(
-                "Cet employé n’est pas disponible sur ce créneau."
-            )
 
     overlap = await db.scalar(
         select(Booking.id).where(
@@ -373,3 +369,89 @@ async def assign_booking(
     return bookings_service.booking_dto(
         await bookings_service._load_booking(db, booking_id)
     )
+
+
+async def _assert_assignable(
+    db: AsyncSession,
+    salon,  # noqa: ANN001 - Salon
+    professional: Professional,
+    booking: Booking,
+) -> None:
+    """Check the employee's exceptions and schedule (or salon hours)."""
+    from datetime import date as _date
+
+    local_date = local_date_iso(booking.startAt, salon.timezone)
+    local_day = day_of_week(local_date)
+    exceptions = (
+        await db.scalars(
+            select(AvailabilityException).where(
+                AvailabilityException.salonId == booking.salonId,
+                AvailabilityException.date == _date.fromisoformat(local_date),
+                or_(
+                    AvailabilityException.professionalId.is_(None),
+                    AvailabilityException.professionalId == professional.id,
+                ),
+            )
+        )
+    ).all()
+    salon_exc = next(
+        (e for e in exceptions if e.professionalId is None), None
+    )
+    staff_exc = next(
+        (e for e in exceptions if e.professionalId == professional.id), None
+    )
+    unavailable = conflict("Cet employé n’est pas disponible sur ce créneau.")
+    if (salon_exc is not None and salon_exc.isClosed) or (
+        staff_exc is not None and staff_exc.isClosed
+    ):
+        raise unavailable
+
+    weekly = None
+    if professional.schedules:
+        weekly = next(
+            (item for item in professional.schedules if item.dayOfWeek == local_day),
+            None,
+        )
+    else:
+        salon_hours = (
+            await db.scalars(
+                select(OpeningHour).where(OpeningHour.salonId == booking.salonId)
+            )
+        ).all()
+        if salon_hours:
+            weekly = next(
+                (row for row in salon_hours if row.dayOfWeek == local_day), None
+            )
+
+    has_open_exception = (
+        salon_exc is not None and not salon_exc.isClosed
+    ) or (staff_exc is not None and not staff_exc.isClosed)
+    if not has_open_exception and (weekly is None or weekly.isClosed):
+        raise unavailable
+
+    def first(*values):
+        for value in values:
+            if value is not None:
+                return value
+        return None
+
+    opens = first(
+        staff_exc.opensAtMinutes if staff_exc is not None else None,
+        salon_exc.opensAtMinutes if salon_exc is not None else None,
+        weekly.opensAtMinutes if weekly is not None else None,
+        0,
+    )
+    closes = first(
+        staff_exc.closesAtMinutes if staff_exc is not None else None,
+        salon_exc.closesAtMinutes if salon_exc is not None else None,
+        weekly.closesAtMinutes if weekly is not None else None,
+        24 * 60,
+    )
+    if opens >= closes:
+        raise unavailable
+    start_minutes = minutes_of_day(booking.startAt, salon.timezone)
+    end_minutes = minutes_of_day(booking.endAt, salon.timezone)
+    if end_minutes == 0 and start_minutes != 0:
+        end_minutes = 24 * 60
+    if start_minutes < opens or end_minutes > closes:
+        raise unavailable

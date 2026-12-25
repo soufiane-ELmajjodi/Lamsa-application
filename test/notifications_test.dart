@@ -9,12 +9,19 @@ import 'package:flutter_application_1/services/notifications_service.dart';
 import 'package:flutter_application_1/state/notifications_inbox.dart';
 
 class FakeNotificationsService extends NotificationsService {
-  FakeNotificationsService({this.items = const [], this.unread = 0});
+  FakeNotificationsService({
+    this.items = const [],
+    this.unread = 0,
+    this.batchRemaining,
+  });
 
   List<AppNotification> items;
   int unread;
   int markAllCalls = 0;
   final List<String> readIds = [];
+  final List<List<String>> readBatchCalls = [];
+  bool failBatch = false;
+  int? batchRemaining;
 
   @override
   Future<NotificationsResult> list({int page = 1, int limit = 50}) async {
@@ -35,6 +42,18 @@ class FakeNotificationsService extends NotificationsService {
       for (final item in items)
         item.id == notificationId ? item.copyWith(isRead: true) : item,
     ];
+    return unread;
+  }
+
+  @override
+  Future<int?> markReadBatch(List<String> ids) async {
+    if (failBatch) throw Exception('offline');
+    readBatchCalls.add(List.of(ids));
+    items = [
+      for (final item in items)
+        ids.contains(item.id) ? item.copyWith(isRead: true) : item,
+    ];
+    unread = batchRemaining ?? items.where((item) => !item.isRead).length;
     return unread;
   }
 
@@ -156,22 +175,28 @@ void main() {
     expect(find.text('RÉSERVATION'), findsOneWidget);
     expect(find.text('MESSAGE'), findsOneWidget);
     expect(find.text('AVIS'), findsOneWidget);
-    expect(find.textContaining('3 non lues'), findsOneWidget);
-    expect(inbox.unreadCount, 3);
-
-    await tester.tap(find.text('Tout lire'));
-    await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
-    expect(service.markAllCalls, 1);
+    // Consulting the center marks the displayed items read (history is kept)
+    // and the badge drops to zero.
+    expect(service.readBatchCalls, hasLength(1));
+    expect(
+      service.readBatchCalls.single.toSet(),
+      {'booking', 'message', 'review'},
+    );
+    expect(service.items, hasLength(3));
     expect(service.unread, 0);
     expect(inbox.unreadCount, 0);
+    expect(find.text('3 notifications'), findsOneWidget);
     expect(find.text('Tout lire'), findsNothing);
   });
 
-  testWidgets('tapping a notification marks it read', (tester) async {
+  testWidgets('the badge stays while unread notifications remain', (
+    tester,
+  ) async {
     final service = FakeNotificationsService(
-      unread: 1,
+      unread: 5,
+      batchRemaining: 2,
       items: [
         _notification(
           id: 'system-1',
@@ -182,6 +207,39 @@ void main() {
       ],
     );
     final inbox = await _pumpPage(tester, service);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(service.readBatchCalls.single, ['system-1']);
+    expect(inbox.unreadCount, 2);
+    expect(find.textContaining('2 non lues'), findsOneWidget);
+    expect(find.text('Tout lire'), findsOneWidget);
+
+    await tester.tap(find.text('Tout lire'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(service.markAllCalls, 1);
+    expect(inbox.unreadCount, 0);
+    expect(find.text('Tout lire'), findsNothing);
+  });
+
+  testWidgets('tapping an unread notification marks it read', (tester) async {
+    final service = FakeNotificationsService(
+      unread: 1,
+      items: [
+        _notification(
+          id: 'system-1',
+          type: 'system',
+          title: 'Bienvenue sur Lamsa',
+          body: 'Votre centre de notifications est prêt.',
+        ),
+      ],
+    )..failBatch = true;
+    final inbox = await _pumpPage(tester, service);
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // Batch failed: the item is still unread and the badge is visible.
+    expect(inbox.unreadCount, 1);
+    expect(find.textContaining('1 non lue'), findsOneWidget);
 
     await tester.tap(find.text('Bienvenue sur Lamsa'));
     await tester.pump();

@@ -535,6 +535,8 @@ class Favorite(Base):
     createdAt: Mapped[datetime] = mapped_column(
         UTCDateTime(), nullable=False, default=utcnow, server_default="CURRENT_TIMESTAMP"
     )
+    # Null until the user consults their favorites: drives the heart badge.
+    seenAt: Mapped[Optional[datetime]] = mapped_column(UTCDateTime())
 
     salon: Mapped[Salon] = relationship()
 
@@ -629,6 +631,9 @@ class Story(TimestampsMixin, Base):
     views: Mapped[list["StoryView"]] = relationship(
         back_populates="story", cascade="all, delete-orphan"
     )
+    likes: Mapped[list["StoryLike"]] = relationship(
+        back_populates="story", cascade="all, delete-orphan"
+    )
 
 
 class StoryView(Base):
@@ -645,6 +650,22 @@ class StoryView(Base):
     )
 
     story: Mapped[Story] = relationship(back_populates="views")
+
+
+class StoryLike(Base):
+    __tablename__ = "StoryLike"
+
+    userId: Mapped[str] = mapped_column(
+        ForeignKey("User.id", ondelete="CASCADE"), primary_key=True
+    )
+    storyId: Mapped[str] = mapped_column(
+        ForeignKey("Story.id", ondelete="CASCADE"), primary_key=True
+    )
+    createdAt: Mapped[datetime] = mapped_column(
+        UTCDateTime(), nullable=False, default=utcnow, server_default="CURRENT_TIMESTAMP"
+    )
+
+    story: Mapped[Story] = relationship(back_populates="likes")
 
 
 class RefreshToken(Base):
@@ -721,6 +742,11 @@ class Message(Base):
         ForeignKey("User.id", ondelete="CASCADE"), nullable=False
     )
     body: Mapped[str] = mapped_column(Text, nullable=False)
+    attachmentUrl: Mapped[Optional[str]] = mapped_column(Text)
+    attachmentName: Mapped[Optional[str]] = mapped_column(Text)
+    attachmentType: Mapped[Optional[str]] = mapped_column(Text)
+    attachmentKind: Mapped[Optional[str]] = mapped_column(Text)
+    attachmentSize: Mapped[Optional[int]] = mapped_column(Integer)
     readAt: Mapped[Optional[datetime]] = mapped_column(UTCDateTime())
     createdAt: Mapped[datetime] = mapped_column(
         UTCDateTime(), nullable=False, default=utcnow, server_default="CURRENT_TIMESTAMP"

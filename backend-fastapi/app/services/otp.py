@@ -113,18 +113,21 @@ async def verify_code(
         )
         .order_by(EmailOtp.createdAt.desc())
         .limit(1)
+        # Row lock: concurrent verification / attempt increments serialize, so
+        # one code cannot be redeemed twice and parallel guesses cannot skip
+        # the attempt counter.
+        .with_for_update()
     )
-    if row is None:
-        raise unauthorized("Aucun code actif. Demandez un nouveau code.")
-    if row.expiresAt <= now:
-        raise unauthorized("Ce code a expiré. Demandez un nouveau code.")
+    invalid = unauthorized("Code invalide ou expiré.")
+    if row is None or row.expiresAt <= now:
+        raise invalid
     if row.attempts >= settings.AUTH_OTP_MAX_ATTEMPTS:
-        raise unauthorized("Trop de tentatives. Demandez un nouveau code.")
+        raise invalid
 
     if not hmac.compare_digest(row.codeHash, hash_token(code.strip())):
         row.attempts += 1
         await db.commit()
-        raise unauthorized("Code incorrect.")
+        raise invalid
 
     return row
 

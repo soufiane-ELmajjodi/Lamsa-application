@@ -41,10 +41,8 @@ from ..services.availability import (
 )
 from ..timeutil import (
     add_days,
-    day_of_week,
     instant_at,
     local_date_iso,
-    minutes_of_day,
     now_utc,
 )
 from ..utils import iso, money, page_meta, pagination_from
@@ -209,51 +207,52 @@ async def _create_once(
         ):
             raise not_found("Prestation introuvable pour ce salon.")
 
-        if professional_id:
-            professional = await db.scalar(
-                select(Professional).where(
-                    Professional.id == professional_id,
-                    Professional.salonId == salon.id,
-                    Professional.isActive.is_(True),
-                )
-            )
-            if professional is None:
-                raise not_found("Professionnel introuvable pour ce salon.")
-            assignments = (
-                await db.scalars(
-                    select(ProfessionalService.serviceId).where(
-                        ProfessionalService.professionalId == professional.id
-                    )
-                )
-            ).all()
-            if assignments and service.id not in assignments:
-                raise conflict("Ce professionnel ne réalise pas cette prestation.")
-        else:
-            # "No preference": assign the first active professional able to do
-            # the service so the booking always reaches a professional account.
-            professional_id = await _pick_professional(
-                db,
-                salon.id,
-                service.id,
-                start_at,
-                salon.timezone,
-                service.durationMinutes,
-            )
-
         end_at = start_at + _minutes(service.durationMinutes)
-        resource_key = f"booking:{professional_id or salon.id}"
-        await db.execute(
-            text("SELECT pg_advisory_xact_lock(hashtext(:key))"), {"key": resource_key}
-        )
-
         date_iso = local_date_iso(start_at, salon.timezone)
-        context = await build_availability_context(
-            db, salon.id, service.id, date_iso, professional_id
-        )
-        slot_context = context_to_slot_context(context, now=now_utc())
-        reason = validate_requested_window(slot_context, start_at, end_at)
-        if reason is not None:
-            raise _reason_to_error(reason)
+
+        if professional_id:
+            await _assert_assignable_professional(
+                db, salon.id, service.id, professional_id
+            )
+            await _lock_resource(db, professional_id)
+            reason = await _slot_rejection(
+                db, salon.id, service.id, date_iso, start_at, end_at, professional_id
+            )
+            if reason is not None:
+                raise _reason_to_error(reason)
+        else:
+            # "No preference": pick the first active professional able to do
+            # the service whose own schedule, exceptions and bookings allow the
+            # slot, so the booking always reaches a professional account.
+            candidates = await _eligible_professional_ids(db, salon.id, service.id)
+            if candidates:
+                chosen: Optional[str] = None
+                reasons: list[str] = []
+                for candidate_id in candidates:
+                    await _lock_resource(db, candidate_id)
+                    reason = await _slot_rejection(
+                        db, salon.id, service.id, date_iso, start_at, end_at, candidate_id
+                    )
+                    if reason is None:
+                        chosen = candidate_id
+                        break
+                    reasons.append(reason)
+                if chosen is None:
+                    raise _reason_to_error(_combine_reasons(reasons))
+                professional_id = chosen
+            elif await _has_active_professional(db, salon.id):
+                # The salon has staff, but none of them performs this service.
+                raise conflict(
+                    "Aucun professionnel n’est disponible pour cette prestation."
+                )
+            else:
+                # Salon without any staff account: validate salon-wide hours.
+                await _lock_resource(db, salon.id)
+                reason = await _slot_rejection(
+                    db, salon.id, service.id, date_iso, start_at, end_at, None
+                )
+                if reason is not None:
+                    raise _reason_to_error(reason)
 
         final_price, discount, promotion = await promotions_service.best_discount(
             db, salon.id, service.id, service.price, start_at
@@ -278,19 +277,60 @@ async def _create_once(
         return booking.id
 
 
-async def _pick_professional(
-    db: AsyncSession,
-    salon_id: str,
-    service_id: str,
-    start_at: datetime,
-    salon_timezone: str,
-    duration_minutes: int,
-) -> Optional[str]:
-    """First active staff member able to perform the service at that time."""
+async def _lock_resource(db: AsyncSession, resource_id: str) -> None:
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(hashtext(:key))"),
+        {"key": f"booking:{resource_id}"},
+    )
+
+
+async def _assert_assignable_professional(
+    db: AsyncSession, salon_id: str, service_id: str, professional_id: str
+) -> None:
+    professional = await db.scalar(
+        select(Professional)
+        .outerjoin(User, User.id == Professional.userId)
+        .where(
+            Professional.id == professional_id,
+            Professional.salonId == salon_id,
+            Professional.isActive.is_(True),
+            or_(Professional.userId.is_(None), User.isActive.is_(True)),
+        )
+    )
+    if professional is None:
+        raise not_found("Professionnel introuvable pour ce salon.")
+    assignments = (
+        await db.scalars(
+            select(ProfessionalService.serviceId).where(
+                ProfessionalService.professionalId == professional.id
+            )
+        )
+    ).all()
+    if assignments and service_id not in assignments:
+        raise conflict("Ce professionnel ne réalise pas cette prestation.")
+
+
+async def _has_active_professional(db: AsyncSession, salon_id: str) -> bool:
+    found = await db.scalar(
+        select(Professional.id)
+        .outerjoin(User, User.id == Professional.userId)
+        .where(
+            Professional.salonId == salon_id,
+            Professional.isActive.is_(True),
+            or_(Professional.userId.is_(None), User.isActive.is_(True)),
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
+async def _eligible_professional_ids(
+    db: AsyncSession, salon_id: str, service_id: str
+) -> list[str]:
+    """Active staff able to perform the service, in display-name order."""
     candidates = (
         await db.scalars(
-            select(Professional)
-            .options(selectinload(Professional.schedules))
+            select(Professional.id)
             .outerjoin(User, User.id == Professional.userId)
             .where(
                 Professional.salonId == salon_id,
@@ -300,37 +340,54 @@ async def _pick_professional(
             .order_by(Professional.displayName.asc())
         )
     ).all()
-    local_day = day_of_week(local_date_iso(start_at, salon_timezone))
-    local_start = minutes_of_day(start_at, salon_timezone)
-    local_end = local_start + duration_minutes
-    for candidate in candidates:
-        assignments = (
-            await db.scalars(
-                select(ProfessionalService.serviceId).where(
-                    ProfessionalService.professionalId == candidate.id
-                )
-            )
-        ).all()
-        if assignments and service_id not in assignments:
-            continue
-        if candidate.schedules:
-            window = next(
-                (
-                    item
-                    for item in candidate.schedules
-                    if item.dayOfWeek == local_day
-                ),
-                None,
-            )
-            if (
-                window is None
-                or window.isClosed
-                or local_start < window.opensAtMinutes
-                or local_end > window.closesAtMinutes
-            ):
-                continue
-        return candidate.id
-    return None
+    if not candidates:
+        return []
+    assignments: dict[str, set[str]] = {}
+    rows = await db.execute(
+        select(
+            ProfessionalService.professionalId,
+            ProfessionalService.serviceId,
+        ).where(ProfessionalService.professionalId.in_(candidates))
+    )
+    for professional_id, assigned_service_id in rows.all():
+        assignments.setdefault(professional_id, set()).add(assigned_service_id)
+    return [
+        professional_id
+        for professional_id in candidates
+        if not assignments.get(professional_id)
+        or service_id in assignments[professional_id]
+    ]
+
+
+async def _slot_rejection(
+    db: AsyncSession,
+    salon_id: str,
+    service_id: str,
+    date_iso: str,
+    start_at: datetime,
+    end_at: datetime,
+    professional_id: Optional[str],
+) -> Optional[str]:
+    context = await build_availability_context(
+        db, salon_id, service_id, date_iso, professional_id
+    )
+    slot_context = context_to_slot_context(context, now=now_utc())
+    return validate_requested_window(slot_context, start_at, end_at)
+
+
+def _combine_reasons(reasons: list[str]) -> str:
+    """Pick the most useful rejection when no professional can take the slot."""
+    priority = [
+        "OFF_GRID",
+        "IN_THE_PAST",
+        "SLOT_TAKEN",
+        "OUTSIDE_OPENING_HOURS",
+        "CLOSED",
+    ]
+    for reason in priority:
+        if reason in reasons:
+            return reason
+    return "SLOT_TAKEN"
 
 
 async def create_booking(
@@ -501,11 +558,14 @@ async def cancel_booking(db: AsyncSession, booking_id: str, user: User) -> dict:
 
 
 async def list_owner_bookings(
-    db: AsyncSession, owner_id: str, query
+    db: AsyncSession, user: User, query
 ) -> dict:  # noqa: ANN001
     page, limit, skip = pagination_from(query.page, query.limit)
 
-    salon_filters = [Salon.ownerId == owner_id]
+    # Admins moderate every salon (the owner router admits ADMIN).
+    salon_filters = (
+        [] if user.role == Role.ADMIN else [Salon.ownerId == user.id]
+    )
     if query.salonId:
         salon_filters.append(Salon.id == query.salonId)
     salons = (
@@ -550,21 +610,23 @@ async def list_owner_bookings(
 
 
 async def update_booking_status_as_owner(
-    db: AsyncSession, owner_id: str, booking_id: str, next_status: str
+    db: AsyncSession, user: User, booking_id: str, next_status: str
 ) -> dict:
     booking = await _load_booking(db, booking_id)
-    if booking.salon.ownerId != owner_id:
+    is_admin = user.role == Role.ADMIN
+    if not is_admin and booking.salon.ownerId != user.id:
         raise not_found("Réservation introuvable.")
 
     target = BookingStatus(next_status)
-    assert_transition(booking.status, target, Role.SALON_OWNER)
+    actor = Role.ADMIN if is_admin else Role.SALON_OWNER
+    assert_transition(booking.status, target, actor)
 
     booking.status = target
     if target == BookingStatus.CANCELLED:
         booking.cancelledAt = now_utc()
-        booking.cancelledById = owner_id
+        booking.cancelledById = user.id
     rows = await booking_notifications.on_status_change(
-        db, booking, actor_id=owner_id
+        db, booking, actor_id=user.id
     )
     await db.commit()
     await notifications_service.broadcast(db, rows)

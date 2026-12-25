@@ -95,3 +95,27 @@ def test_validate_requested_window_rules():
         instant_at(DATE, 600, TZ),
         instant_at(DATE, 630, TZ),
     ) == "CLOSED"
+
+
+def test_open_exception_reopens_a_closed_day():
+    closed_week = [OpeningWindow(1, True, 540, 1200)]
+    salon_open = DateException(DATE, None, False, 600, 720)
+    assert (
+        effective_window(context(opening_hours=closed_week, exceptions=[salon_open]))
+        == (600, 720)
+    )
+    # Missing weekly row is also reopened by the exception.
+    assert effective_window(context(opening_hours=[], exceptions=[salon_open])) == (600, 720)
+
+
+def test_slot_grid_is_anchored_on_window_start():
+    from datetime import timedelta
+
+    ctx = context(opening_hours=[OpeningWindow(1, False, 545, 720)])
+    slots = compute_slots(ctx)
+    assert slots
+    assert slots[0]["label"] == "09:05"
+    start = instant_at(DATE, 545, TZ)
+    assert (
+        validate_requested_window(ctx, start, start + timedelta(minutes=30)) is None
+    )

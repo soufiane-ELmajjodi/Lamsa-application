@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart' hide Text;
+import 'package:flutter/material.dart' as material;
 
 import '../config/app_config.dart';
 import '../l10n/app_text.dart';
@@ -193,12 +194,12 @@ class _StoryCircle extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 5),
-            Text(
+            material.Text(
               group.salon.name,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               textAlign: TextAlign.center,
-              style: TextStyle(
+              style: material.TextStyle(
                 color: Colors.white.withValues(alpha: 0.92),
                 fontSize: 9.5,
                 fontWeight: group.seen ? FontWeight.w500 : FontWeight.w700,

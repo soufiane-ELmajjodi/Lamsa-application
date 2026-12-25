@@ -7,7 +7,10 @@ anything else is answered with a 404 so existence is not leaked.
 
 from __future__ import annotations
 
+import re
+import uuid
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Optional
 
 from sqlalchemy import func, or_, select, update
@@ -15,6 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from ..config import settings
 from ..errors import bad_request, forbidden, not_found
 from ..ids import cuid
 from ..models import (
@@ -37,6 +41,18 @@ def _message_status(message: Message) -> str:
     return "read" if message.readAt is not None else "sent"
 
 
+def _attachment_json(message: Message) -> Optional[dict]:
+    if not message.attachmentUrl:
+        return None
+    return {
+        "url": message.attachmentUrl,
+        "name": message.attachmentName or "fichier",
+        "contentType": message.attachmentType or "application/octet-stream",
+        "kind": message.attachmentKind or "FILE",
+        "size": message.attachmentSize or 0,
+    }
+
+
 def _message_event(message: Message) -> dict:
     """Viewer-neutral payload pushed over the WebSocket."""
     return {
@@ -44,6 +60,7 @@ def _message_event(message: Message) -> dict:
         "conversationId": message.conversationId,
         "senderId": message.senderId,
         "body": message.body,
+        "attachment": _attachment_json(message),
         "createdAt": iso(message.createdAt),
         "readAt": iso(message.readAt),
         "status": _message_status(message),
@@ -76,8 +93,12 @@ async def _load_conversation(db: AsyncSession, conversation_id: str) -> Conversa
 async def _professional_for(
     db: AsyncSession, user: User
 ) -> Optional[Professional]:
+    # Deactivated staff profiles lose messaging access immediately.
     return await db.scalar(
-        select(Professional).where(Professional.userId == user.id)
+        select(Professional).where(
+            Professional.userId == user.id,
+            Professional.isActive.is_(True),
+        )
     )
 
 
@@ -138,6 +159,94 @@ async def _broadcast(
     )
 
 
+async def unread_total(db: AsyncSession, user: User) -> int:
+    """Total unread incoming messages across every conversation of the user."""
+    statement = select(Conversation.id)
+    if user.role == Role.CLIENT:
+        statement = statement.where(Conversation.clientId == user.id)
+    elif user.role == Role.ADMIN:
+        pass
+    elif user.role == Role.SALON_OWNER:
+        owned = select(Salon.id).where(Salon.ownerId == user.id)
+        statement = statement.where(Conversation.salonId.in_(owned))
+    elif user.role == Role.PROFESSIONAL:
+        professional = await _professional_for(db, user)
+        if professional is None:
+            return 0
+        statement = statement.where(
+            Conversation.salonId == professional.salonId,
+            or_(
+                Conversation.professionalId.is_(None),
+                Conversation.professionalId == professional.id,
+            ),
+        )
+    else:
+        return 0
+    conversation_ids = statement.subquery()
+    count = await db.scalar(
+        select(func.count())
+        .select_from(Message)
+        .where(
+            Message.conversationId.in_(select(conversation_ids.c.id)),
+            Message.senderId != user.id,
+            Message.readAt.is_(None),
+        )
+    )
+    return int(count or 0)
+
+
+async def unread_total_for_user_id(db: AsyncSession, user_id: str) -> int:
+    user = await db.scalar(select(User).where(User.id == user_id))
+    if user is None or not user.isActive:
+        return 0
+    return await unread_total(db, user)
+
+
+async def _broadcast_unread(
+    db: AsyncSession, user_ids: set[str], conversation_id: str
+) -> None:
+    """Push each user's fresh total unread-message count on their sockets."""
+    for user_id in user_ids:
+        count = await unread_total_for_user_id(db, user_id)
+        await chat_hub.send_to_users(
+            [user_id],
+            {
+                "type": "messages.unread",
+                "conversationId": conversation_id,
+                "unreadCount": count,
+            },
+        )
+
+
+async def _broadcast_recipients_unread(
+    db: AsyncSession, conversation: Conversation, sender_id: str
+) -> None:
+    recipients = await _participant_ids(db, conversation)
+    recipients.discard(sender_id)
+    await _broadcast_unread(db, recipients, conversation.id)
+
+
+async def _broadcast_reader_read(
+    db: AsyncSession,
+    reader_id: str,
+    conversation_id: str,
+    notifications_cleared: bool,
+) -> None:
+    """Tell the reader's devices that a thread was read (badges drop to 0)."""
+    if notifications_cleared:
+        count = await notifications_service.unread_count(db, reader_id)
+        await notifications_service.broadcast_read(reader_id, count)
+    remaining = await unread_total_for_user_id(db, reader_id)
+    await chat_hub.send_to_users(
+        [reader_id],
+        {
+            "type": "messages.unread",
+            "conversationId": conversation_id,
+            "unreadCount": remaining,
+        },
+    )
+
+
 async def _add_message_notifications(
     db: AsyncSession,
     conversation: Conversation,
@@ -148,6 +257,10 @@ async def _add_message_notifications(
     recipients = await _participant_ids(db, conversation)
     recipients.discard(sender.id)
     preview = message.body.strip()
+    if not preview and message.attachmentUrl:
+        preview = _attachment_preview(
+            message.attachmentKind, message.attachmentName
+        )
     if len(preview) > 120:
         preview = preview[:117] + "…"
     rows = []
@@ -192,8 +305,9 @@ async def _mark_read(
     if not senders:
         if notifications_cleared:
             await db.commit()
-            count = await notifications_service.unread_count(db, reader_id)
-            await notifications_service.broadcast_read(reader_id, count)
+            await _broadcast_reader_read(
+                db, reader_id, conversation.id, notifications_cleared
+            )
         return None
 
     read_at = now_utc()
@@ -207,9 +321,12 @@ async def _mark_read(
         .values(readAt=read_at)
     )
     await db.commit()
-    await _broadcast(
-        db,
-        conversation,
+    # Notify the other participants only: echoing this to the reader made the
+    # reader's client mark its own outgoing messages as read.
+    recipients = await _participant_ids(db, conversation)
+    recipients.discard(reader_id)
+    await chat_hub.send_to_users(
+        recipients,
         {
             "type": "message.read",
             "conversationId": conversation.id,
@@ -217,9 +334,9 @@ async def _mark_read(
             "readAt": iso(read_at),
         },
     )
-    if notifications_cleared:
-        count = await notifications_service.unread_count(db, reader_id)
-        await notifications_service.broadcast_read(reader_id, count)
+    await _broadcast_reader_read(
+        db, reader_id, conversation.id, notifications_cleared
+    )
     return read_at
 
 
@@ -275,6 +392,7 @@ def _conversation_dto(
                 "senderId": last.senderId,
                 "readAt": iso(last.readAt),
                 "status": _message_status(last),
+                "attachment": _attachment_json(last),
             }
             if last is not None
             else None
@@ -404,13 +522,19 @@ async def start_conversation(
         )
         if client is None:
             raise not_found("Client introuvable.")
+        professional: Optional[Professional] = None
+        booking_filters = [
+            Booking.clientId == client_id,
+            Booking.salonId == salon_id,
+        ]
+        if user.role == Role.PROFESSIONAL:
+            professional = await _professional_for(db, user)
+            if professional is None:
+                raise forbidden("Compte professionnel désactivé ou sans salon.")
+            # A professional may only message clients booked with *them*.
+            booking_filters.append(Booking.professionalId == professional.id)
         has_booking = await db.scalar(
-            select(Booking.id)
-            .where(
-                Booking.clientId == client_id,
-                Booking.salonId == salon_id,
-            )
-            .limit(1)
+            select(Booking.id).where(*booking_filters).limit(1)
         )
         if has_booking is None:
             raise forbidden(
@@ -418,9 +542,8 @@ async def start_conversation(
                 "dans votre salon."
             )
         target_client_id = client_id
-        if user.role == Role.PROFESSIONAL:
-            professional = await _professional_for(db, user)
-            target_professional_id = professional.id if professional else None
+        if professional is not None:
+            target_professional_id = professional.id
         else:
             target_professional_id = professional_id
             await _validate_salon_professional(db, salon_id, professional_id)
@@ -456,6 +579,17 @@ async def start_conversation(
                 raise
             created = False
 
+    # Reusing an existing thread must respect its professional assignment: a
+    # colleague's thread cannot be injected into by another professional.
+    if user.role == Role.PROFESSIONAL and conversation.professionalId not in (
+        None,
+        target_professional_id,
+    ):
+        raise not_found("Conversation introuvable.")
+    if user.role == Role.CLIENT and conversation.professionalId is None:
+        if target_professional_id is not None:
+            conversation.professionalId = target_professional_id
+
     message: Optional[Message] = None
     if first_message and first_message.strip():
         message = Message(
@@ -487,6 +621,7 @@ async def start_conversation(
             },
         )
         await notifications_service.broadcast(db, rows)
+        await _broadcast_recipients_unread(db, conversation, user.id)
     return dto
 
 
@@ -527,6 +662,185 @@ async def list_messages(
     }
 
 
+_IMAGE_ATTACHMENTS = {
+    "image/jpeg": (".jpg", "IMAGE"),
+    "image/png": (".png", "IMAGE"),
+    "image/webp": (".webp", "IMAGE"),
+    "image/gif": (".gif", "IMAGE"),
+}
+_VIDEO_ATTACHMENTS = {
+    "video/mp4": (".mp4", "VIDEO"),
+    "video/webm": (".webm", "VIDEO"),
+    "video/quicktime": (".mov", "VIDEO"),
+}
+_DOCUMENT_MIME_TYPES = {
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "application/vnd.ms-powerpoint",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    "text/plain",
+    "text/csv",
+    "application/zip",
+    "application/x-zip-compressed",
+    "application/x-rar-compressed",
+    "application/vnd.rar",
+    "application/x-7z-compressed",
+    "application/rtf",
+    "text/rtf",
+}
+# Never serve active content from the uploads origin.
+_BLOCKED_EXTENSIONS = {
+    ".html",
+    ".htm",
+    ".xhtml",
+    ".svg",
+    ".svgz",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".css",
+    ".xml",
+    ".php",
+    ".phtml",
+    ".exe",
+    ".bat",
+    ".cmd",
+    ".com",
+    ".msi",
+    ".scr",
+    ".ps1",
+    ".vbs",
+    ".jar",
+    ".sh",
+    ".app",
+    ".dmg",
+    ".apk",
+}
+_BLOCKED_MIME_TYPES = {
+    "text/html",
+    "application/xhtml+xml",
+    "image/svg+xml",
+    "text/javascript",
+    "application/javascript",
+    "text/css",
+    "application/xml",
+    "text/xml",
+}
+_SAFE_SUFFIX = re.compile(r"^\.[a-z0-9]{1,8}$")
+
+
+def _attachment_meta(
+    content_type: Optional[str], filename: str
+) -> tuple[str, str, str]:
+    """Return (stored extension, kind, served content type)."""
+    mime = (content_type or "").split(";")[0].strip().lower()
+    suffix = Path(filename or "").suffix.lower()
+    if not _SAFE_SUFFIX.match(suffix or ""):
+        suffix = ""
+    if mime in _IMAGE_ATTACHMENTS:
+        ext, kind = _IMAGE_ATTACHMENTS[mime]
+        return ext, kind, mime
+    if mime in _VIDEO_ATTACHMENTS:
+        ext, kind = _VIDEO_ATTACHMENTS[mime]
+        return ext, kind, mime
+    if mime in _BLOCKED_MIME_TYPES or suffix in _BLOCKED_EXTENSIONS:
+        raise bad_request("Ce type de fichier n’est pas autorisé.")
+    if mime == "application/pdf" or suffix == ".pdf":
+        return ".pdf", "PDF", "application/pdf"
+    # Fall back to the extension for images/videos when the MIME is generic.
+    for ext, kind in _IMAGE_ATTACHMENTS.values():
+        if suffix == ext and mime in ("", "application/octet-stream"):
+            safe_mime = next(
+                key for key, value in _IMAGE_ATTACHMENTS.items() if value[0] == ext
+            )
+            return ext, kind, safe_mime
+    for ext, kind in _VIDEO_ATTACHMENTS.values():
+        if suffix == ext and mime in ("", "application/octet-stream"):
+            safe_mime = next(
+                key for key, value in _VIDEO_ATTACHMENTS.items() if value[0] == ext
+            )
+            return ext, kind, safe_mime
+    stored_type = mime if mime in _DOCUMENT_MIME_TYPES else "application/octet-stream"
+    return suffix or ".bin", "FILE", stored_type
+
+
+def _attachment_preview(kind: Optional[str], name: Optional[str]) -> str:
+    label = {
+        "IMAGE": "Photo",
+        "VIDEO": "Vidéo",
+        "PDF": "PDF",
+    }.get((kind or "").upper(), "Fichier")
+    clean = (name or "").strip()
+    return f"[{label}] {clean}".strip()
+
+
+def _attachment_max_mb(kind: str) -> int:
+    if kind == "VIDEO":
+        return settings.MAX_VIDEO_UPLOAD_MB
+    if kind == "IMAGE":
+        return settings.MAX_UPLOAD_MB
+    return settings.MAX_FILE_UPLOAD_MB
+
+
+async def send_attachment(
+    db: AsyncSession,
+    user: User,
+    conversation_id: str,
+    data: bytes,
+    content_type: Optional[str],
+    filename: str,
+    caption: Optional[str] = None,
+) -> dict:
+    conversation = await _require_access(db, conversation_id, user)
+    text = (caption or "").strip()
+    if len(text) > 2000:
+        raise bad_request("Message trop long (2000 caractères max).")
+    if not data:
+        raise bad_request("Le fichier est vide.")
+    extension, kind, stored_type = _attachment_meta(content_type, filename)
+    max_mb = _attachment_max_mb(kind)
+    if len(data) > max_mb * 1024 * 1024:
+        raise bad_request(f"Le fichier dépasse {max_mb} Mo.")
+    display_name = (Path(filename or "fichier").name.strip() or "fichier")[:255]
+
+    folder = settings.upload_path / "messages" / conversation.id
+    folder.mkdir(parents=True, exist_ok=True)
+    stored_name = f"{uuid.uuid4().hex}{extension}"
+    (folder / stored_name).write_bytes(data)
+
+    message = Message(
+        id=cuid(),
+        conversationId=conversation.id,
+        senderId=user.id,
+        body=text,
+        attachmentUrl=f"/uploads/messages/{conversation.id}/{stored_name}",
+        attachmentName=display_name,
+        attachmentType=stored_type,
+        attachmentKind=kind,
+        attachmentSize=len(data),
+    )
+    db.add(message)
+    conversation.lastMessageAt = now_utc()
+    rows = await _add_message_notifications(db, conversation, user, message)
+    await db.commit()
+    await db.refresh(message)
+    await _broadcast(
+        db,
+        conversation,
+        {
+            "type": "message.new",
+            "conversationId": conversation.id,
+            "message": _message_event(message),
+        },
+    )
+    await notifications_service.broadcast(db, rows)
+    await _broadcast_recipients_unread(db, conversation, user.id)
+    return _message_dto(message, user.id)
+
+
 async def send_message(
     db: AsyncSession, user: User, conversation_id: str, body: str
 ) -> dict:
@@ -557,6 +871,7 @@ async def send_message(
         },
     )
     await notifications_service.broadcast(db, rows)
+    await _broadcast_recipients_unread(db, conversation, user.id)
     return _message_dto(message, user.id)
 
 

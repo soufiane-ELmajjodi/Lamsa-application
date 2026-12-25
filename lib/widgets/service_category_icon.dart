@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart' hide Text;
 
 import '../l10n/app_text.dart';
@@ -118,7 +120,45 @@ Color serviceCategoryDisplayColor(
   return serviceCategoryColor(kind);
 }
 
-/// A fine-line glyph inside a thin white circle.
+/// Dark glass lighting shared by the service icon medallions.
+abstract final class _IconGlass {
+  static const violet = Color(0xFF8B5CF6);
+  static const violetLight = Color(0xFFC4B5FD);
+  static const blueLight = Color(0xFFA9CAF5);
+  static const roseLight = Color(0xFFF3B8CC);
+  static const goldLight = Color(0xFFF6E0A8);
+  static const panelTop = Color(0xFF1A1236);
+  static const panelMid = Color(0xFF101430);
+  static const panelBottom = Color(0xFF0A0E21);
+}
+
+/// Light pastel glyph colour that reads on the dark glass medallions. In a
+/// men/women mood the global accent is lightened to stay legible on ink.
+Color serviceCategoryGlyphColor(
+  AppPalette palette,
+  ServiceCategoryKind kind,
+) {
+  if (!palette.isNeutral) {
+    return Color.lerp(palette.accent, Colors.white, palette.isDark ? 0.25 : 0.55)!;
+  }
+  return switch (kind) {
+    ServiceCategoryKind.haircut ||
+    ServiceCategoryKind.beard ||
+    ServiceCategoryKind.shaving => _IconGlass.blueLight,
+    ServiceCategoryKind.womensHair ||
+    ServiceCategoryKind.nails ||
+    ServiceCategoryKind.pedicure ||
+    ServiceCategoryKind.waxing ||
+    ServiceCategoryKind.makeup => _IconGlass.roseLight,
+    _ => _IconGlass.goldLight,
+  };
+}
+
+/// Premium dark glass medallion carrying a fine-line service glyph.
+///
+/// Blurred backdrop, translucent ink panel with violet and category-coloured
+/// lighting, a thin gradient ring and a soft halo — the same visual family as
+/// the dark glass salon and feed cards.
 class ServiceCategoryIcon extends StatelessWidget {
   const ServiceCategoryIcon({
     super.key,
@@ -134,21 +174,132 @@ class ServiceCategoryIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final color = serviceCategoryDisplayColor(palette, kind);
+    final family = serviceCategoryDisplayColor(palette, kind);
+    final ringColor = palette.isNeutral ? family : palette.accent;
+    final glyphColor = serviceCategoryGlyphColor(palette, kind);
+    final border = selected ? 1.6 : 1.1;
     return Container(
       width: size,
       height: size,
+      padding: EdgeInsets.all(border),
       decoration: BoxDecoration(
-        color: Colors.white,
         shape: BoxShape.circle,
-        border: Border.all(
-          color: selected ? palette.accent : color.withValues(alpha: 0.34),
-          width: selected ? 1.5 : 1,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: selected ? 0.82 : 0.52),
+            ringColor.withValues(alpha: selected ? 0.95 : 0.55),
+            (palette.isNeutral ? _IconGlass.violet : ringColor).withValues(
+              alpha: selected ? 0.80 : 0.42,
+            ),
+            Colors.white.withValues(alpha: 0.12),
+          ],
+          stops: const [0.0, 0.34, 0.72, 1.0],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: ringColor.withValues(alpha: selected ? 0.42 : 0.22),
+            blurRadius: selected ? 16 : 12,
+            spreadRadius: 0.5,
+            offset: const Offset(0, 5),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.18),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipOval(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      _IconGlass.panelTop.withValues(alpha: 0.94),
+                      _IconGlass.panelMid.withValues(alpha: 0.92),
+                      _IconGlass.panelBottom.withValues(alpha: 0.96),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: -size * 0.32,
+                left: -size * 0.28,
+                child: _IconOrb(
+                  size: size * 0.92,
+                  color: _IconGlass.violet.withValues(alpha: 0.46),
+                ),
+              ),
+              Positioned(
+                bottom: -size * 0.34,
+                right: -size * 0.30,
+                child: _IconOrb(
+                  size: size * 0.96,
+                  color: ringColor.withValues(alpha: 0.42),
+                ),
+              ),
+              Positioned(
+                top: 1.2,
+                left: size * 0.24,
+                right: size * 0.24,
+                child: IgnorePointer(
+                  child: Container(
+                    height: 1,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Colors.white.withValues(alpha: 0),
+                          Colors.white.withValues(alpha: selected ? 0.6 : 0.42),
+                          Colors.white.withValues(alpha: 0),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.all(size * 0.20),
+                child: CustomPaint(
+                  painter: _CategoryGlyphPainter(
+                    kind: kind,
+                    color: glyphColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      padding: EdgeInsets.all(size * 0.18),
-      child: CustomPaint(
-        painter: _CategoryGlyphPainter(kind: kind, color: color),
+    );
+  }
+}
+
+class _IconOrb extends StatelessWidget {
+  const _IconOrb({required this.size, required this.color});
+
+  final double size;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [color, color.withValues(alpha: 0)],
+          ),
+        ),
       ),
     );
   }
@@ -176,15 +327,15 @@ class ServiceGlyph extends StatelessWidget {
       child: CustomPaint(
         painter: _CategoryGlyphPainter(
           kind: kind,
-          color: color ?? serviceCategoryDisplayColor(palette, kind),
+          color: color ?? serviceCategoryGlyphColor(palette, kind),
         ),
       ),
     );
   }
 }
 
-/// Rounded-square badge carrying a service glyph, used in service lists,
-/// booking steps and reservation cards.
+/// Rounded-square dark glass badge carrying a service glyph, used in service
+/// lists, booking steps and reservation cards.
 class ServiceGlyphBadge extends StatelessWidget {
   const ServiceGlyphBadge({
     super.key,
@@ -204,18 +355,95 @@ class ServiceGlyphBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
-    final glyphColor = color ?? serviceCategoryDisplayColor(palette, kind);
+    final family = serviceCategoryDisplayColor(palette, kind);
+    final ringColor = palette.isNeutral ? family : palette.accent;
+    final glyphColor = color ?? serviceCategoryGlyphColor(palette, kind);
+    const border = 1.1;
+    final borderRadius = BorderRadius.circular(radius);
     return Container(
       width: size,
       height: size,
-      padding: EdgeInsets.all(size * 0.11),
+      padding: const EdgeInsets.all(border),
       decoration: BoxDecoration(
-        color:
-            background ??
-            glyphColor.withValues(alpha: palette.isDark ? 0.18 : 0.1),
-        borderRadius: BorderRadius.circular(radius),
+        borderRadius: BorderRadius.circular(radius + border),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.46),
+            ringColor.withValues(alpha: 0.52),
+            (palette.isNeutral ? _IconGlass.violetLight : ringColor)
+                .withValues(alpha: 0.38),
+            Colors.white.withValues(alpha: 0.10),
+          ],
+          stops: const [0.0, 0.34, 0.72, 1.0],
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: ringColor.withValues(alpha: 0.22),
+            blurRadius: 10,
+            spreadRadius: 0.5,
+            offset: const Offset(0, 4),
+          ),
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.16),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
       ),
-      child: ServiceGlyph(kind: kind, size: size, color: glyphColor),
+      child: ClipRRect(
+        borderRadius: borderRadius,
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: background,
+                  gradient: background != null
+                      ? null
+                      : LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            _IconGlass.panelTop.withValues(alpha: 0.94),
+                            _IconGlass.panelMid.withValues(alpha: 0.92),
+                            _IconGlass.panelBottom.withValues(alpha: 0.96),
+                          ],
+                        ),
+                ),
+              ),
+              Positioned(
+                top: -size * 0.34,
+                left: -size * 0.28,
+                child: _IconOrb(
+                  size: size * 0.9,
+                  color: _IconGlass.violet.withValues(alpha: 0.42),
+                ),
+              ),
+              Positioned(
+                bottom: -size * 0.38,
+                right: -size * 0.30,
+                child: _IconOrb(
+                  size: size * 0.94,
+                  color: ringColor.withValues(alpha: 0.42),
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.all(size * 0.20),
+                child: CustomPaint(
+                  painter: _CategoryGlyphPainter(
+                    kind: kind,
+                    color: glyphColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

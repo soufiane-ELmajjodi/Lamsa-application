@@ -103,5 +103,8 @@ async def unique_slug(
         exists = await db.scalar(query)
         if exists is None:
             return candidate
-        candidate = f"{root}-{suffix}"[:80]
+        suffix_text = f"-{suffix}"
+        # Truncate the root, never the suffix: for an 80-char root, cutting the
+        # whole candidate back to 80 chars would drop "-2" and loop forever.
+        candidate = f"{root[: 80 - len(suffix_text)]}{suffix_text}"
         suffix += 1

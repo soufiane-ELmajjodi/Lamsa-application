@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_application_1/main.dart';
 import 'package:flutter_application_1/models/user.dart';
 import 'package:flutter_application_1/pages/edit_profile_page.dart';
+import 'package:flutter_application_1/pages/profile_page.dart';
 import 'package:flutter_application_1/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -58,6 +60,41 @@ void main() {
 
     await state.removeAvatar();
     expect(state.user?.avatarUrl, isNull);
+  });
+
+  testWidgets('professional profile hides the subscription entry', (
+    tester,
+  ) async {
+    appState = AppState(
+      auth: LocalAuthService(),
+      repository: MockSalonRepository(),
+    );
+    await tester.runAsync(() async {
+      await appState.signUp(
+        'Pro Salma',
+        'pro@lamsa.test',
+        'Password1',
+        role: UserRole.provider,
+      );
+      await appState.verifyEmail(
+        email: 'pro@lamsa.test',
+        code: LocalAuthService.verificationCode,
+      );
+    });
+
+    await tester.pumpWidget(const LamsaApp(home: ProfilePage()));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    final list = find.byType(Scrollable).first;
+    await tester.scrollUntilVisible(
+      find.text('Espace professionnel'),
+      200,
+      scrollable: list,
+    );
+    await tester.pump();
+    expect(find.text('Espace professionnel'), findsOneWidget);
+    expect(find.text('Mon abonnement'), findsNothing);
   });
 
   testWidgets('edit profile page exposes the profile photo controls', (

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../models/message.dart';
 import 'api_client.dart';
 
@@ -29,7 +31,7 @@ class MessagesService {
       body: {
         if (salonId != null && salonId.isNotEmpty) 'salonId': salonId,
         if (clientId != null && clientId.isNotEmpty) 'clientId': clientId,
-        if (professionalId != null) 'professionalId': professionalId,
+        'professionalId': ?professionalId,
         if (message != null && message.trim().isNotEmpty)
           'message': message.trim(),
       },
@@ -50,6 +52,13 @@ class MessagesService {
       throw const ApiException('Connexion temps réel indisponible.');
     }
     return ticket;
+  }
+
+  /// Total unread incoming messages across every conversation.
+  Future<int> unreadCount() async {
+    final response = await _client.get('/conversations/unread-count', auth: true);
+    final data = response['data'];
+    return data is Map ? (data['unreadCount'] as num?)?.toInt() ?? 0 : 0;
   }
 
   /// Marks every incoming message of the thread as read.
@@ -76,6 +85,30 @@ class MessagesService {
         for (final item in list)
           if (item is Map<String, dynamic>) ChatMessage.fromJson(item),
     ];
+  }
+
+  Future<ChatMessage> sendAttachment(
+    String conversationId, {
+    required Uint8List bytes,
+    required String filename,
+    required String contentType,
+    String? body,
+  }) async {
+    final response = await _client.upload(
+      '/conversations/$conversationId/attachments',
+      field: 'file',
+      bytes: bytes,
+      filename: filename,
+      contentType: contentType,
+      fields: {
+        if (body != null && body.trim().isNotEmpty) 'body': body.trim(),
+      },
+    );
+    final data = response['data'];
+    if (data is! Map<String, dynamic>) {
+      throw const ApiException('Réponse inattendue du serveur.');
+    }
+    return ChatMessage.fromJson(data);
   }
 
   Future<ChatMessage> send(String conversationId, String body) async {

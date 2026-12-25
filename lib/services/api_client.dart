@@ -14,7 +14,14 @@ class ApiException implements Exception {
   final String message;
   final int? statusCode;
   final String? code;
-  final Map<String, dynamic>? details;
+
+  /// Either a Map (e.g. PLAN_UPGRADE_REQUIRED) or a List of field errors
+  /// (VALIDATION_ERROR), depending on the endpoint.
+  final Object? details;
+
+  /// [details] when the API returned an object (subscription/plan errors…).
+  Map<String, dynamic>? get detailsMap =>
+      details is Map ? Map<String, dynamic>.from(details as Map) : null;
 
   bool get isUnauthorized => statusCode == 401;
 
@@ -38,6 +45,10 @@ class ApiClient {
 
   String? _accessToken;
   String? _refreshToken;
+
+  /// Incremented whenever tokens are replaced or cleared, so an in-flight
+  /// refresh or request started for an older session never resurrects it.
+  int _authGeneration = 0;
   final StreamController<void> _sessionExpired =
       StreamController<void>.broadcast();
 
@@ -54,6 +65,7 @@ class ApiClient {
   String? get refreshToken => _refreshToken;
 
   void setTokens({required String accessToken, required String refreshToken}) {
+    _authGeneration++;
     _accessToken = accessToken;
     _refreshToken = refreshToken;
     unawaited(
@@ -74,6 +86,7 @@ class ApiClient {
   }
 
   void clearTokens() {
+    _authGeneration++;
     _accessToken = null;
     _refreshToken = null;
     unawaited(SessionStore.clear());
@@ -119,8 +132,9 @@ class ApiClient {
   }) async {
     final request = http.MultipartRequest('POST', Uri.parse('$_baseUrl$path'));
     request.headers['Accept'] = 'application/json';
-    if (auth && _accessToken != null) {
-      request.headers['Authorization'] = 'Bearer $_accessToken';
+    final tokenUsed = auth ? _accessToken : null;
+    if (tokenUsed != null) {
+      request.headers['Authorization'] = 'Bearer $tokenUsed';
     }
     request.fields.addAll(fields);
     request.files.add(
@@ -133,19 +147,38 @@ class ApiClient {
     );
 
     http.StreamedResponse response;
+    String body;
     try {
-      response = await request.send().timeout(const Duration(seconds: 45));
+      // Use the shared client (not request.send(), which creates a new client
+      // per call) and read the body under the same timeout so a stalled
+      // upload cannot hang forever.
+      response = await _http
+          .send(request)
+          .timeout(const Duration(seconds: 45));
+      body = await response.stream
+          .bytesToString()
+          .timeout(const Duration(seconds: 45));
     } on TimeoutException {
       throw const ApiException('Le serveur met trop de temps à répondre.');
     } on http.ClientException {
       throw const ApiException('Impossible de joindre le serveur Lamsa.');
     }
 
-    if (response.statusCode == 401 &&
-        auth &&
-        allowRefresh &&
-        _refreshToken != null) {
-      if (await _refresh()) {
+    if (response.statusCode == 401 && auth && allowRefresh) {
+      final current = _accessToken;
+      if (current != null && current != tokenUsed) {
+        return upload(
+          path,
+          field: field,
+          bytes: bytes,
+          filename: filename,
+          contentType: contentType,
+          fields: fields,
+          auth: auth,
+          allowRefresh: false,
+        );
+      }
+      if (_refreshToken != null && await _refresh()) {
         return upload(
           path,
           field: field,
@@ -159,7 +192,6 @@ class ApiClient {
       }
     }
 
-    final body = await response.stream.bytesToString();
     Map<String, dynamic> decoded = const {};
     if (body.isNotEmpty) {
       try {
@@ -170,11 +202,7 @@ class ApiClient {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return decoded;
     }
-    final error = decoded['error'];
-    final message = error is Map && error['message'] is String
-        ? error['message'] as String
-        : 'Une erreur est survenue (${response.statusCode}).';
-    throw ApiException(message, statusCode: response.statusCode);
+    throw _errorFrom(decoded, response.statusCode);
   }
 
   Future<Map<String, dynamic>> _send(
@@ -188,10 +216,11 @@ class ApiClient {
   }) async {
     final uri = Uri.parse('$_baseUrl$path')
         .replace(queryParameters: query?.isEmpty ?? true ? null : query);
+    final tokenUsed = auth ? _accessToken : null;
     final headers = <String, String>{
       'Accept': 'application/json',
       if (body != null) 'Content-Type': 'application/json',
-      if (auth && _accessToken != null) 'Authorization': 'Bearer $_accessToken',
+      if (tokenUsed != null) 'Authorization': 'Bearer $tokenUsed',
       ...?headersOverride,
     };
 
@@ -215,11 +244,11 @@ class ApiClient {
       throw ApiException('Connexion impossible : $error');
     }
 
-    if (response.statusCode == 401 &&
-        auth &&
-        allowRefresh &&
-        _refreshToken != null) {
-      if (await _refresh()) {
+    if (response.statusCode == 401 && auth && allowRefresh) {
+      final current = _accessToken;
+      if (current != null && current != tokenUsed) {
+        // Another request already refreshed (or changed) the token: retry
+        // once with the new one instead of rotating the refresh token again.
         return _send(
           method,
           path,
@@ -227,6 +256,18 @@ class ApiClient {
           body: body,
           auth: auth,
           allowRefresh: false,
+          headersOverride: headersOverride,
+        );
+      }
+      if (_refreshToken != null && await _refresh()) {
+        return _send(
+          method,
+          path,
+          query: query,
+          body: body,
+          auth: auth,
+          allowRefresh: false,
+          headersOverride: headersOverride,
         );
       }
     }
@@ -235,17 +276,36 @@ class ApiClient {
     if (response.statusCode >= 200 && response.statusCode < 300) {
       return decoded;
     }
+    throw _errorFrom(decoded, response.statusCode);
+  }
 
+  ApiException _errorFrom(Map<String, dynamic> decoded, int statusCode) {
     final error = decoded['error'];
-    final message = error is Map && error['message'] is String
+    var message = error is Map && error['message'] is String
         ? error['message'] as String
-        : 'Une erreur est survenue (${response.statusCode}).';
+        : 'Une erreur est survenue ($statusCode).';
     final rawDetails = error is Map ? error['details'] : null;
-    throw ApiException(
+    // FastAPI validation errors carry a generic message; show the specific
+    // field messages (e.g. "Numéro marocain invalide") instead.
+    if (error is Map &&
+        error['code'] == 'VALIDATION_ERROR' &&
+        rawDetails is List) {
+      final messages = <String>[];
+      for (final item in rawDetails) {
+        if (item is Map && item['message'] is String) {
+          final text = (item['message'] as String).trim();
+          if (text.isNotEmpty && !messages.contains(text)) {
+            messages.add(text);
+          }
+        }
+      }
+      if (messages.isNotEmpty) message = messages.take(3).join('\n');
+    }
+    return ApiException(
       message,
-      statusCode: response.statusCode,
+      statusCode: statusCode,
       code: error is Map ? error['code'] as String? : null,
-      details: rawDetails is Map ? Map<String, dynamic>.from(rawDetails) : null,
+      details: rawDetails,
     );
   }
 
@@ -259,7 +319,8 @@ class ApiClient {
     }
   }
 
-  /// Exchanges the refresh token. Returns false when the session is dead.
+  /// Exchanges the refresh token. Returns false when the session is dead or
+  /// could not be refreshed right now.
   Future<bool> _refresh() {
     // Serialize refreshes: when the access token expires, several requests
     // arrive with 401 at once. Sharing a single in-flight refresh prevents the
@@ -282,6 +343,7 @@ class ApiClient {
   Future<bool> _doRefresh() async {
     final token = _refreshToken;
     if (token == null) return false;
+    final generation = _authGeneration;
     try {
       final response = await _http
           .post(
@@ -293,13 +355,20 @@ class ApiClient {
             body: jsonEncode({'refreshToken': token}),
           )
           .timeout(_timeout);
-      if (response.statusCode < 200 || response.statusCode >= 300) {
+      // The user signed out (or logged into another account) while the refresh
+      // was in flight: never write the rotated tokens back.
+      if (_authGeneration != generation) return false;
+      final status = response.statusCode;
+      if (status == 401 || status == 403) {
         _expireSession();
+        return false;
+      }
+      if (status < 200 || status >= 300) {
+        // 429/5xx are transient: keep the stored session for a later retry.
         return false;
       }
       final data = _decode(response)['data'];
       if (data is! Map || data['accessToken'] is! String) {
-        _expireSession();
         return false;
       }
       _accessToken = data['accessToken'] as String;

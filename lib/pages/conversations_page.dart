@@ -8,6 +8,7 @@ import '../services/api_client.dart';
 import '../services/chat_realtime_service.dart';
 import '../services/messages_service.dart';
 import '../state/app_state.dart';
+import '../state/messages_inbox.dart';
 import '../theme/app_layout.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
@@ -19,10 +20,16 @@ import 'chat_page.dart';
 
 /// All conversations of the signed-in user (client or salon side).
 class ConversationsPage extends StatefulWidget {
-  const ConversationsPage({super.key, this.service, this.realtime});
+  const ConversationsPage({
+    super.key,
+    this.service,
+    this.realtime,
+    this.inbox,
+  });
 
   final MessagesService? service;
   final ChatRealtime? realtime;
+  final MessagesInbox? inbox;
 
   @override
   State<ConversationsPage> createState() => _ConversationsPageState();
@@ -31,6 +38,7 @@ class ConversationsPage extends StatefulWidget {
 class _ConversationsPageState extends State<ConversationsPage> {
   late final MessagesService _service = widget.service ?? MessagesService();
   late final ChatRealtime _realtime = widget.realtime ?? chatRealtime;
+  late final MessagesInbox _inbox = widget.inbox ?? messagesInbox;
   List<ConversationSummary> _conversations = const [];
   StreamSubscription<ChatEvent>? _events;
   Timer? _refreshDebounce;
@@ -72,6 +80,10 @@ class _ConversationsPageState extends State<ConversationsPage> {
         if (connected) _load(silent: true);
       case NotificationRealtimeEvent():
         break;
+      case MessagesUnreadEvent():
+        break;
+      case FavoritesUnseenEvent():
+        break;
       case ChatSocketError():
         break;
     }
@@ -94,6 +106,9 @@ class _ConversationsPageState extends State<ConversationsPage> {
         _error = null;
         _authExpired = false;
       });
+      _inbox.updateUnreadCount(
+        conversations.fold(0, (sum, item) => sum + item.unreadCount),
+      );
     } on ApiException catch (error) {
       if (!mounted) return;
       if (silent) return;
@@ -118,7 +133,7 @@ class _ConversationsPageState extends State<ConversationsPage> {
     return _conversations.where((conversation) {
       final title = _title(conversation).toLowerCase();
       final subtitle = _subtitle(conversation).toLowerCase();
-      final last = (conversation.lastMessage ?? '').toLowerCase();
+      final last = (conversation.lastMessagePreview ?? '').toLowerCase();
       return title.contains(query) ||
           subtitle.contains(query) ||
           last.contains(query);
@@ -450,9 +465,9 @@ class _ConversationCard extends StatelessWidget {
     final palette = AppPalette.of(context);
     final text = Theme.of(context).textTheme;
     final unread = conversation.unreadCount > 0;
-    final preview = conversation.lastMessage == null
+    final preview = conversation.lastMessagePreview == null
         ? subtitle
-        : '${mineLast ? 'Vous : ' : ''}${conversation.lastMessage}';
+        : '${mineLast ? 'Vous : ' : ''}${conversation.lastMessagePreview}';
     final time = _timeLabel(conversation.updatedAt);
     return LiquidGlass(
       radius: 20,

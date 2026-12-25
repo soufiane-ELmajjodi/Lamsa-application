@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../models/booking.dart';
@@ -38,7 +40,12 @@ class AppState extends ChangeNotifier {
   final List<Booking> _bookings = [];
   final Set<String> _detailedSalons = {};
   final Set<String> _favoriteIds = {};
+  final Set<String> _togglingFavorites = {};
   final List<FavoriteSalon> _favorites = [];
+
+  /// Bumped whenever the signed-in account changes, so late responses from a
+  /// previous session are discarded instead of overwriting the new state.
+  int _sessionEpoch = 0;
   List<TopProfessional> _topProfessionals = const [];
 
   User? get user => _user;
@@ -73,7 +80,10 @@ class AppState extends ChangeNotifier {
   Future<void> _restoreSessionOnce() async {
     try {
       await restoreSession();
+    } catch (_) {
+      // A failed restore behaves like a signed-out launch.
     } finally {
+      // Never keep the splash up while bookings/favourites load in background.
       _sessionReady = true;
       notifyListeners();
     }
@@ -294,8 +304,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signIn(String email, String password) async {
-    _user = await _auth.signIn(email: email, password: password);
+    final user = await _auth.signIn(email: email, password: password);
+    _sessionEpoch++;
+    _user = user;
     _detailedSalons.clear();
+    _favoriteIds.clear();
+    _favorites.clear();
+    _bookings.clear();
+    _togglingFavorites.clear();
     notifyListeners();
     await loadBookings();
     await loadFavorites();
@@ -329,10 +345,12 @@ class AppState extends ChangeNotifier {
   Future<void> restoreSession() async {
     final user = await _auth.restoreSession();
     if (user == null) return;
+    _sessionEpoch++;
     _user = user;
     notifyListeners();
-    await loadBookings();
-    await loadFavorites();
+    // Background loads: the authenticated UI must not wait on them.
+    unawaited(loadBookings());
+    unawaited(loadFavorites());
   }
 
   Future<PendingVerification> signUp(
@@ -417,13 +435,19 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
-    await _auth.signOut();
+    // Clear the UI state immediately; the server call is best-effort and must
+    // not leave the user staring at the signed-in screens.
+    _sessionEpoch++;
     _user = null;
     _detailedSalons.clear();
     _favoriteIds.clear();
+    _togglingFavorites.clear();
     _favorites.clear();
     _bookings.clear();
+    _isLoadingFavorites = false;
+    _isLoadingBookings = false;
     notifyListeners();
+    await _auth.signOut();
   }
 
   /// Loads the signed-in client's favourite salons.
@@ -435,6 +459,8 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    final epoch = _sessionEpoch;
+    final userId = _user!.id;
     _isLoadingFavorites = true;
     notifyListeners();
     try {
@@ -443,6 +469,8 @@ class AppState extends ChangeNotifier {
         query: const {'limit': '50'},
         auth: true,
       );
+      // Discard responses that belong to a signed-out / previous account.
+      if (epoch != _sessionEpoch || _user?.id != userId) return;
       final data = response['data'];
       final items = <FavoriteSalon>[
         if (data is List)
@@ -458,8 +486,10 @@ class AppState extends ChangeNotifier {
     } on ApiException {
       // Keep the current list; the page can be refreshed.
     } finally {
-      _isLoadingFavorites = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch && _user?.id == userId) {
+        _isLoadingFavorites = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -470,29 +500,44 @@ class AppState extends ChangeNotifier {
         'Connectez-vous pour enregistrer vos salons favoris.',
       );
     }
-    final wasFavorite = _favoriteIds.contains(salon.id);
-    if (wasFavorite) {
-      await apiClient.delete('/salons/${salon.id}/favorite', auth: true);
-      _favoriteIds.remove(salon.id);
-      _favorites.removeWhere((favorite) => favorite.salon.id == salon.id);
-    } else {
-      await apiClient.post('/salons/${salon.id}/favorite', auth: true);
-      _favoriteIds.add(salon.id);
-      _favorites.insert(
-        0,
-        FavoriteSalon(
-          salon: salon.copyWith(isFavorite: true),
-          addedAt: DateTime.now(),
-        ),
-      );
+    // Serialize per salon: a fast double-tap must not POST twice and insert
+    // duplicate cards.
+    if (!_togglingFavorites.add(salon.id)) {
+      return _favoriteIds.contains(salon.id);
     }
-    notifyListeners();
-    return !wasFavorite;
+    final epoch = _sessionEpoch;
+    try {
+      final wasFavorite = _favoriteIds.contains(salon.id);
+      if (wasFavorite) {
+        await apiClient.delete('/salons/${salon.id}/favorite', auth: true);
+        if (epoch != _sessionEpoch) return false;
+        _favoriteIds.remove(salon.id);
+        _favorites.removeWhere((favorite) => favorite.salon.id == salon.id);
+      } else {
+        await apiClient.post('/salons/${salon.id}/favorite', auth: true);
+        if (epoch != _sessionEpoch) return false;
+        _favoriteIds.add(salon.id);
+        _favorites.removeWhere((favorite) => favorite.salon.id == salon.id);
+        _favorites.insert(
+          0,
+          FavoriteSalon(
+            salon: salon.copyWith(isFavorite: true),
+            addedAt: DateTime.now(),
+          ),
+        );
+      }
+      notifyListeners();
+      return !wasFavorite;
+    } finally {
+      _togglingFavorites.remove(salon.id);
+    }
   }
 
   /// Loads the signed-in client's bookings. No-op when signed out.
   Future<void> loadBookings() async {
     if (_user == null || !apiClient.isAuthenticated) return;
+    final epoch = _sessionEpoch;
+    final userId = _user!.id;
     _isLoadingBookings = true;
     notifyListeners();
     try {
@@ -501,6 +546,8 @@ class AppState extends ChangeNotifier {
         query: const {'limit': '50'},
         auth: true,
       );
+      // Discard responses that belong to a signed-out / previous account.
+      if (epoch != _sessionEpoch || _user?.id != userId) return;
       final items = response['data'];
       _bookings
         ..clear()
@@ -512,8 +559,10 @@ class AppState extends ChangeNotifier {
     } on ApiException {
       // Keep the list we already have; the page can be refreshed later.
     } finally {
-      _isLoadingBookings = false;
-      notifyListeners();
+      if (epoch == _sessionEpoch && _user?.id == userId) {
+        _isLoadingBookings = false;
+        notifyListeners();
+      }
     }
   }
 
@@ -593,6 +642,8 @@ class AppState extends ChangeNotifier {
         professional: booking.professional,
         dateTime: booking.dateTime,
         status: BookingStatus.cancelled,
+        originalPrice: booking.originalPrice,
+        discountAmount: booking.discountAmount,
       );
       notifyListeners();
     }
@@ -677,6 +728,10 @@ class AppState extends ChangeNotifier {
             ),
       dateTime: DateTime.parse(json['startAt'] as String).toLocal(),
       status: _statusFromJson(json['status']),
+      originalPrice: json['originalPrice'] == null
+          ? null
+          : _toDouble(json['originalPrice']),
+      discountAmount: _toDouble(json['discountAmount']),
     );
   }
 

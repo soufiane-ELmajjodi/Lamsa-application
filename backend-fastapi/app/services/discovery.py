@@ -75,6 +75,12 @@ async def _ensure_discovery_owner(db: AsyncSession) -> User:
     email = settings.DISCOVERY_OWNER_EMAIL.strip().lower()
     owner = await db.scalar(select(User).where(func.lower(User.email) == email))
     if owner is not None:
+        # Never hand imported listings to an unrelated account that happens to
+        # use the configured address (e.g. a CLIENT registration).
+        if owner.role not in (Role.SALON_OWNER, Role.ADMIN):
+            raise bad_request(
+                "Le compte de découverte configuré n’a pas le rôle propriétaire de salon."
+            )
         if not owner.isActive:
             owner.isActive = True
         return owner

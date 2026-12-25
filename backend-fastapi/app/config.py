@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     MAX_UPLOAD_MB: int = 8
     # Feed videos are allowed to be larger than salon photos.
     MAX_VIDEO_UPLOAD_MB: int = 60
+    # Files shared in chat (PDF, documents, archives…).
+    MAX_FILE_UPLOAD_MB: int = 25
 
     # Google Maps Platform — Places API (New) and Geocoding API. Leave empty to
     # disable Google discovery; the rest of the app keeps working.
@@ -105,9 +107,18 @@ class Settings(BaseSettings):
     @property
     def async_database_url(self) -> str:
         url = self.DATABASE_URL
-        # Prisma-specific query parameter, not understood by asyncpg.
+        # Drop only the Prisma-specific `schema` parameter; keep TLS/timeout
+        # options such as sslmode or connect_timeout for asyncpg.
         if "?" in url:
-            url = url.split("?", 1)[0]
+            from urllib.parse import parse_qsl, urlencode
+
+            base, query = url.split("?", 1)
+            kept = [
+                (key, value)
+                for key, value in parse_qsl(query, keep_blank_values=True)
+                if key.lower() != "schema"
+            ]
+            url = f"{base}?{urlencode(kept)}" if kept else base
         if url.startswith("postgresql://"):
             url = "postgresql+asyncpg://" + url[len("postgresql://") :]
         elif url.startswith("postgres://"):

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import '../models/professional_registration.dart';
 import '../models/user.dart';
 import 'api_client.dart';
@@ -23,7 +25,7 @@ class ApiAuthService implements AuthService {
       return await _applySession(response['data']);
     } on ApiException catch (error) {
       if (error.code == 'EMAIL_NOT_VERIFIED') {
-        final details = error.details ?? const <String, dynamic>{};
+        final details = error.detailsMap ?? const <String, dynamic>{};
         throw EmailNotVerifiedException(
           error.message,
           email: details['email'] as String? ?? email.trim(),
@@ -174,7 +176,7 @@ class ApiAuthService implements AuthService {
           : 60;
     } on ApiException catch (error) {
       if (error.code == 'OTP_COOLDOWN') {
-        return (error.details?['retryAfterSeconds'] as num?)?.toInt() ?? 60;
+        return (error.detailsMap?['retryAfterSeconds'] as num?)?.toInt() ?? 60;
       }
       throw AuthException(error.message);
     }
@@ -193,7 +195,7 @@ class ApiAuthService implements AuthService {
           : 60;
     } on ApiException catch (error) {
       if (error.code == 'OTP_COOLDOWN') {
-        return (error.details?['retryAfterSeconds'] as num?)?.toInt() ?? 60;
+        return (error.detailsMap?['retryAfterSeconds'] as num?)?.toInt() ?? 60;
       }
       throw AuthException(error.message);
     }
@@ -238,20 +240,22 @@ class ApiAuthService implements AuthService {
 
   @override
   Future<void> signOut() async {
-    try {
-      final token = _client.refreshToken;
-      if (token != null) {
-        await _client.post(
-          '/auth/logout',
-          auth: true,
-          body: {'refreshToken': token},
-        );
-      }
-    } catch (_) {
-      // The local session must be cleared even if the server is unreachable.
-    } finally {
-      _client.clearTokens();
+    final token = _client.refreshToken;
+    if (token != null) {
+      // Best-effort server revocation started before clearing, but never
+      // awaited: an unreachable server must not delay sign-out. The refresh
+      // token alone identifies the session (no bearer header needed).
+      unawaited(
+        _client
+            .post(
+              '/auth/logout',
+              body: {'refreshToken': token},
+            )
+            .then<void>((_) {}, onError: (Object _) {}),
+      );
     }
+    _client.clearTokens();
+    await SessionStore.clear();
   }
 
   Future<User> _applySession(Object? payload) async {

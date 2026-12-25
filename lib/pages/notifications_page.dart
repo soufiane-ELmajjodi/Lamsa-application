@@ -21,7 +21,6 @@ import 'coiffeur_page.dart';
 import 'conversations_page.dart';
 import 'professional_profile_page.dart';
 import 'admin_subscriptions_page.dart';
-import 'subscription_page.dart';
 
 /// Unified notification center: bookings, messages and reviews.
 class NotificationsPage extends StatefulWidget {
@@ -102,6 +101,11 @@ class _NotificationsPageState extends State<NotificationsPage> {
         _error = null;
       });
       _inbox.updateUnreadCount(result.unreadCount);
+      // Everything displayed in the center has been consulted: mark it read
+      // server-side (history is kept) so the badges drop to zero.
+      if (_items.any((item) => !item.isRead)) {
+        unawaited(_markVisibleRead());
+      }
     } catch (error) {
       if (!mounted || silent) return;
       setState(() {
@@ -110,6 +114,25 @@ class _NotificationsPageState extends State<NotificationsPage> {
             : 'Impossible de charger les notifications.';
         _loading = false;
       });
+    }
+  }
+
+  Future<void> _markVisibleRead() async {
+    final ids = [
+      for (final item in _items)
+        if (!item.isRead) item.id,
+    ];
+    if (ids.isEmpty) return;
+    try {
+      final remaining = await _service.markReadBatch(ids);
+      if (!mounted) return;
+      setState(() {
+        _items = [for (final item in _items) item.copyWith(isRead: true)];
+        if (remaining != null) _unread = remaining;
+      });
+      _inbox.updateUnreadCount(_unread);
+    } catch (_) {
+      // Keep the unread state; tapping an item still retries the ack.
     }
   }
 
@@ -186,10 +209,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
     if (notification.type == NotificationTypes.subscription) {
       return (appState.user?.isAdmin ?? false)
           ? const AdminSubscriptionsPage(initialTab: 2)
-          : const SubscriptionPage();
+          : null;
     }
     if (notification.type == NotificationTypes.subscriptionActive) {
-      return const SubscriptionPage();
+      return null;
     }
     if (notification.type == NotificationTypes.review) {
       final professionalId = notification.data['professionalId'];
@@ -326,105 +349,121 @@ class _NotificationTile extends StatelessWidget {
     final palette = AppPalette.of(context);
     final unread = !notification.isRead;
     final style = _styleFor(notification.type, palette);
-    return Material(
-      color: unread ? palette.beigeSoft : palette.surface,
-      borderRadius: BorderRadius.circular(18),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.all(13),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
+    // Liquid Glass card: unread notifications get a stronger halo and a soft
+    // accent tint, read ones a quieter glass surface.
+    return LiquidGlass(
+      radius: 20,
+      blur: 18,
+      glow: unread ? 0.42 : 0.2,
+      frost: unread ? 0.14 : 0.08,
+      padding: EdgeInsets.zero,
+      child: Material(
+        color: Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.all(13),
+            decoration: BoxDecoration(
               color: unread
-                  ? palette.gold.withValues(alpha: 0.55)
-                  : palette.border,
+                  ? palette.gold.withValues(alpha: palette.isDark ? 0.1 : 0.07)
+                  : Colors.transparent,
+              borderRadius: BorderRadius.circular(20),
+              border: unread
+                  ? Border.all(
+                      color: palette.gold.withValues(alpha: 0.4),
+                      width: 1,
+                    )
+                  : null,
             ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: style.color.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(13),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(
+                    color: style.color.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(13),
+                  ),
+                  child: Icon(style.icon, color: style.color, size: 20),
                 ),
-                child: Icon(style.icon, color: style.color, size: 20),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: material.Text(
-                            notification.title,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: palette.ink,
-                              fontSize: 12.5,
-                              fontWeight: unread
-                                  ? FontWeight.w800
-                                  : FontWeight.w700,
-                              height: 1.3,
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: material.Text(
+                              notification.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: palette.ink,
+                                fontSize: 12.5,
+                                fontWeight: unread
+                                    ? FontWeight.w800
+                                    : FontWeight.w700,
+                                height: 1.3,
+                              ),
                             ),
                           ),
+                          if (unread) ...[
+                            const SizedBox(width: 6),
+                            Container(
+                              width: 8,
+                              height: 8,
+                              margin: const EdgeInsets.only(top: 4),
+                              decoration: BoxDecoration(
+                                color: palette.gold,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      material.Text(
+                        notification.body,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontSize: 11,
+                          height: 1.4,
                         ),
-                        if (unread) ...[
+                      ),
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          Text(
+                            style.label,
+                            style: TextStyle(
+                              color: style.color,
+                              fontSize: 8.5,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 0.8,
+                            ),
+                          ),
                           const SizedBox(width: 6),
-                          Container(
-                            width: 8,
-                            height: 8,
-                            margin: const EdgeInsets.only(top: 4),
-                            decoration: BoxDecoration(
-                              color: palette.gold,
-                              shape: BoxShape.circle,
+                          Text(
+                            '· ${Formatters.shortDate(notification.createdAt)}',
+                            style: TextStyle(
+                              color: palette.muted,
+                              fontSize: 9.5,
                             ),
                           ),
                         ],
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    material.Text(
-                      notification.body,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: palette.muted,
-                        fontSize: 11,
-                        height: 1.4,
                       ),
-                    ),
-                    const SizedBox(height: 5),
-                    Row(
-                      children: [
-                        Text(
-                          style.label,
-                          style: TextStyle(
-                            color: style.color,
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 0.8,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          '· ${Formatters.shortDate(notification.createdAt)}',
-                          style: TextStyle(color: palette.muted, fontSize: 9.5),
-                        ),
-                      ],
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

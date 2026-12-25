@@ -16,7 +16,7 @@ bookable listing.
 
 from __future__ import annotations
 
-from sqlalchemy import and_, exists, not_, select
+from sqlalchemy import and_, exists, not_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql.elements import ColumnElement
@@ -34,8 +34,13 @@ def public_salon_conditions(
         User.role.in_([Role.SALON_OWNER, Role.ADMIN]),
     ]
     if settings.demo_email_domain:
+        # Phone-only accounts have no e-mail: IS NULL must stay visible
+        # (NOT (NULL ILIKE …) evaluates to NULL, which EXISTS treats as false).
         owner_conditions.append(
-            not_(User.email.ilike(f"%@{settings.demo_email_domain}"))
+            or_(
+                User.email.is_(None),
+                not_(User.email.ilike(f"%@{settings.demo_email_domain}")),
+            )
         )
 
     conditions: list[ColumnElement[bool]] = [
