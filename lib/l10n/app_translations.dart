@@ -1071,6 +1071,42 @@ const Map<String, ({String en, String ar})> kStrings = {
     en: 'Unable to sign up right now.',
     ar: 'ما قدرناش نسجلو دابا.',
   ),
+  'Inscription rapide': (en: 'Quick sign-up', ar: 'تسجيل سريع'),
+  'Continuer avec Google': (en: 'Continue with Google', ar: 'تابع مع Google'),
+  'Continuer avec Apple': (en: 'Continue with Apple', ar: 'تابع مع Apple'),
+  'ou': (en: 'or', ar: 'أو'),
+  'La connexion Google n’est pas encore configurée.': (
+    en: 'Google sign-in is not configured yet.',
+    ar: 'تسجيل الدخول عبر Google مازال ما مفعّلش.',
+  ),
+  'La connexion Apple n’est pas encore configurée.': (
+    en: 'Apple sign-in is not configured yet.',
+    ar: 'تسجيل الدخول عبر Apple مازال ما مفعّلش.',
+  ),
+  'Connexion Google annulée.': (
+    en: 'Google sign-in cancelled.',
+    ar: 'تم إلغاء الدخول عبر Google.',
+  ),
+  'Connexion Apple annulée.': (
+    en: 'Apple sign-in cancelled.',
+    ar: 'تم إلغاء الدخول عبر Apple.',
+  ),
+  'Connexion Google indisponible sur cet appareil.': (
+    en: 'Google sign-in is unavailable on this device.',
+    ar: 'الدخول عبر Google ما متوفرش فهاد الجهاز.',
+  ),
+  'Connexion Apple indisponible sur cet appareil.': (
+    en: 'Apple sign-in is unavailable on this device.',
+    ar: 'الدخول عبر Apple ما متوفرش فهاد الجهاز.',
+  ),
+  'Connexion Google impossible pour le moment.': (
+    en: 'Unable to sign in with Google right now.',
+    ar: 'ما قدرناش ندخلو عبر Google دابا.',
+  ),
+  'Connexion Apple impossible pour le moment.': (
+    en: 'Unable to sign in with Apple right now.',
+    ar: 'ما قدرناش ندخلو عبر Apple دابا.',
+  ),
   'Afficher': (en: 'Show', ar: 'وري'),
   'Masquer': (en: 'Hide', ar: 'خبي'),
 

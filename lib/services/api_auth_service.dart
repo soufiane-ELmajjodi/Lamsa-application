@@ -39,6 +39,41 @@ class ApiAuthService implements AuthService {
   }
 
   @override
+  Future<User> signInWithGoogle({required String idToken}) async {
+    try {
+      final response = await _client.post(
+        '/auth/social/google',
+        body: {'idToken': idToken},
+      );
+      return await _applySession(response['data']);
+    } on ApiException catch (error) {
+      throw AuthException(error.message);
+    }
+  }
+
+  @override
+  Future<User> signInWithApple({
+    required String identityToken,
+    String? nonce,
+    String? fullName,
+  }) async {
+    try {
+      final response = await _client.post(
+        '/auth/social/apple',
+        body: {
+          'identityToken': identityToken,
+          if (nonce != null && nonce.isNotEmpty) 'nonce': nonce,
+          if (fullName != null && fullName.trim().isNotEmpty)
+            'fullName': fullName.trim(),
+        },
+      );
+      return await _applySession(response['data']);
+    } on ApiException catch (error) {
+      throw AuthException(error.message);
+    }
+  }
+
+  @override
   Future<User?> restoreSession() async {
     final hasTokens = await _client.restoreTokens();
     if (!hasTokens) return null;

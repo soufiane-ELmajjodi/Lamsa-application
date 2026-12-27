@@ -5,6 +5,7 @@ import 'package:flutter_application_1/models/professional_registration.dart';
 import 'package:flutter_application_1/models/user.dart';
 import 'package:flutter_application_1/services/auth_service.dart';
 import 'package:flutter_application_1/services/salon_repository.dart';
+import 'package:flutter_application_1/services/social_auth_service.dart';
 
 /// Test-only auth implementation. Never imported by the application.
 ///
@@ -64,6 +65,44 @@ class LocalAuthService implements AuthService {
 
   @override
   Future<User?> restoreSession() async => _currentUser;
+
+  @override
+  Future<User> signInWithGoogle({required String idToken}) =>
+      _socialSignIn(email: 'social.google@lamsa.test', name: 'Compte Google');
+
+  @override
+  Future<User> signInWithApple({
+    required String identityToken,
+    String? nonce,
+    String? fullName,
+  }) => _socialSignIn(
+    email: 'social.apple@lamsa.test',
+    name: fullName == null || fullName.trim().isEmpty
+        ? 'Compte Apple'
+        : fullName.trim(),
+  );
+
+  Future<User> _socialSignIn({
+    required String email,
+    required String name,
+  }) async {
+    await _delay();
+    var account = _accounts[email];
+    if (account == null) {
+      account = _Account(
+        id: 'u${_accounts.length + 1}',
+        name: name,
+        email: email,
+        password: '',
+        role: UserRole.client,
+        verified: true,
+        channel: VerificationChannel.email,
+      );
+      _save(account);
+    }
+    _currentUser = _user(account);
+    return _currentUser!;
+  }
 
   @override
   Future<User> signIn({required String email, required String password}) async {
@@ -377,6 +416,27 @@ class _Account {
   final VerificationChannel channel;
   final String? verificationCode;
   final String? resetCode;
+}
+
+/// Test double for the native Google / Apple sheets.
+class FakeSocialAuthService implements SocialAuthService {
+  FakeSocialAuthService({this.error});
+
+  SocialAuthException? error;
+  final List<SocialProvider> calls = [];
+
+  @override
+  Future<SocialCredential> authenticate(SocialProvider provider) async {
+    calls.add(provider);
+    final failure = error;
+    if (failure != null) throw failure;
+    return SocialCredential(
+      provider: provider,
+      idToken: 'test-${provider.name}-id-token',
+      nonce: provider == SocialProvider.apple ? 'test-raw-nonce' : null,
+      fullName: 'Salma ${provider.label}',
+    );
+  }
 }
 
 /// Small test catalogue. This file lives under `test/` and is never part of

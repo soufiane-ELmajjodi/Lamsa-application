@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -20,6 +21,7 @@ from ..models import (
     City,
     Professional,
     RefreshToken,
+    Role,
     Salon,
     SalonStatus,
     User,
@@ -37,6 +39,7 @@ from ..utils import iso, unique_slug
 from . import email as email_service
 from . import otp
 from . import whatsapp as whatsapp_service
+from .oauth import SocialIdentity
 from ..verification import is_user_verified
 
 # Business slugs collected by the sign-up form → staff title on the public page.
@@ -362,6 +365,52 @@ async def login(
 
     refresh = await _persist_refresh_token(db, user.id, ip, user_agent)
     await db.commit()
+    return _auth_result(user, refresh)
+
+
+async def _user_by_email(db: AsyncSession, email: str) -> Optional[User]:
+    return await db.scalar(select(User).where(func.lower(User.email) == email))
+
+
+async def social_login(
+    db: AsyncSession,
+    identity: SocialIdentity,
+    ip: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> dict:
+    """Opens a session for a Google / Apple-verified e-mail address.
+
+    An unknown e-mail creates a verified CLIENT account (social sign-up always
+    opens client accounts); a known account is linked and signed in.
+    """
+    email = identity.email.strip().lower()
+    user = await _user_by_email(db, email)
+    if user is None:
+        password_hash = await asyncio.to_thread(
+            hash_password, secrets.token_urlsafe(32)
+        )
+        user = User(
+            id=cuid(),
+            fullName=(identity.name or email.split("@")[0])[:120],
+            email=email,
+            passwordHash=password_hash,
+            role=Role.CLIENT,
+            emailVerifiedAt=datetime.now(timezone.utc),
+            avatarUrl=identity.avatar_url,
+        )
+        db.add(user)
+        await db.flush()
+    else:
+        if not user.isActive:
+            raise unauthorized("Ce compte est désactivé.")
+        # The provider just proved ownership of this e-mail address.
+        if user.emailVerifiedAt is None:
+            user.emailVerifiedAt = datetime.now(timezone.utc)
+        if not user.avatarUrl and identity.avatar_url:
+            user.avatarUrl = identity.avatar_url
+    refresh = await _persist_refresh_token(db, user.id, ip, user_agent)
+    await db.commit()
+    await db.refresh(user)
     return _auth_result(user, refresh)
 
 

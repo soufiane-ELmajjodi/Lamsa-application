@@ -326,6 +326,51 @@ class VerifyOtpIn(_Base):
         return self
 
 
+class SocialGoogleIn(_Base):
+    """ID token issued by the Google Sign-In SDK on the device."""
+
+    idToken: str
+
+    @field_validator("idToken")
+    @classmethod
+    def _id_token(cls, value: str) -> str:
+        if not 20 <= len(value) <= 8192:
+            raise ValueError("Jeton Google requis")
+        return value
+
+
+class SocialAppleIn(_Base):
+    """Identity token issued by Sign in with Apple on the device."""
+
+    identityToken: str
+    nonce: Optional[str] = None
+    fullName: Optional[str] = None
+
+    @field_validator("identityToken")
+    @classmethod
+    def _identity_token(cls, value: str) -> str:
+        if not 20 <= len(value) <= 8192:
+            raise ValueError("Jeton Apple requis")
+        return value
+
+    @field_validator("nonce")
+    @classmethod
+    def _nonce(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or value == "":
+            return None
+        if len(value) > 256:
+            raise ValueError("Nonce invalide")
+        return value
+
+    @field_validator("fullName")
+    @classmethod
+    def _full_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split())
+        return cleaned[:120] or None
+
+
 class ResendOtpIn(_Base):
     identifier: str
     channel: VerificationChannel = "EMAIL"

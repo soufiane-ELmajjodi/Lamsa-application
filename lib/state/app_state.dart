@@ -12,16 +12,22 @@ import '../services/api_salon_repository.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../services/salon_repository.dart';
+import '../services/social_auth_service.dart';
 import '../theme/app_theme.dart' show AppGenderTheme;
 import '../theme/theme_controller.dart';
 
 class AppState extends ChangeNotifier {
-  AppState({AuthService? auth, SalonRepository? repository})
-    : _auth = auth ?? ApiAuthService(),
-      _repository = repository ?? ApiSalonRepository();
+  AppState({
+    AuthService? auth,
+    SalonRepository? repository,
+    SocialAuthService? socialAuth,
+  }) : _auth = auth ?? ApiAuthService(),
+       _repository = repository ?? ApiSalonRepository(),
+       _socialAuth = socialAuth ?? NativeSocialAuthService();
 
   final AuthService _auth;
   final SalonRepository _repository;
+  final SocialAuthService _socialAuth;
 
   User? _user;
   String? _selectedCity;
@@ -313,6 +319,38 @@ class AppState extends ChangeNotifier {
     _bookings.clear();
     _togglingFavorites.clear();
     notifyListeners();
+    await loadBookings();
+    await loadFavorites();
+  }
+
+  /// Creates or signs in a client account with the native Google sheet.
+  Future<void> signInWithGoogle() async {
+    final credential = await _socialAuth.authenticate(SocialProvider.google);
+    final user = await _auth.signInWithGoogle(idToken: credential.idToken);
+    await _completeSocialSignIn(user);
+  }
+
+  /// Creates or signs in a client account with the native Apple sheet.
+  Future<void> signInWithApple() async {
+    final credential = await _socialAuth.authenticate(SocialProvider.apple);
+    final user = await _auth.signInWithApple(
+      identityToken: credential.idToken,
+      nonce: credential.nonce,
+      fullName: credential.fullName,
+    );
+    await _completeSocialSignIn(user);
+  }
+
+  Future<void> _completeSocialSignIn(User user) async {
+    _sessionEpoch++;
+    _user = user;
+    _detailedSalons.clear();
+    _favoriteIds.clear();
+    _favorites.clear();
+    _bookings.clear();
+    _togglingFavorites.clear();
+    notifyListeners();
+    await bootstrap();
     await loadBookings();
     await loadFavorites();
   }

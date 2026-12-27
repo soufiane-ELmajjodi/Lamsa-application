@@ -41,6 +41,18 @@ class PendingVerification {
 abstract class AuthService {
   Future<User> signIn({required String email, required String password});
 
+  /// Signs in, or opens a client account, from a Google ID token that the
+  /// API verifies with Google.
+  Future<User> signInWithGoogle({required String idToken});
+
+  /// Signs in, or opens a client account, from an Apple identity token.
+  /// [nonce] is the raw nonce whose SHA-256 is embedded in the token.
+  Future<User> signInWithApple({
+    required String identityToken,
+    String? nonce,
+    String? fullName,
+  });
+
   /// Restores the session saved on this device, or null when signed out.
   Future<User?> restoreSession();
 

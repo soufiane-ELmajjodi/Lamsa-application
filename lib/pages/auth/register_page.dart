@@ -6,6 +6,7 @@ import '../../l10n/app_text.dart';
 import '../../models/professional_registration.dart';
 import '../../models/user.dart';
 import '../../services/auth_service.dart';
+import '../../services/social_auth_service.dart';
 import '../../state/app_state.dart';
 import '../coiffeur_page.dart';
 import '../../theme/app_theme.dart';
@@ -45,6 +46,7 @@ class _RegisterPageState extends State<RegisterPage> {
   int _step = 0;
   bool _obscure = true;
   bool _loading = false;
+  SocialProvider? _socialBusy;
   VerificationChannel _channel = VerificationChannel.email;
   String? _selectionError;
 
@@ -212,6 +214,30 @@ class _RegisterPageState extends State<RegisterPage> {
     }
   }
 
+  Future<void> _socialSignUp(SocialProvider provider) async {
+    if (_socialBusy != null || _loading) return;
+    setState(() => _socialBusy = provider);
+    try {
+      if (provider == SocialProvider.google) {
+        await appState.signInWithGoogle();
+      } else {
+        await appState.signInWithApple();
+      }
+      if (!mounted) return;
+      // The provider already verified the e-mail, so the session is live:
+      // return to the AuthGate root that now renders the signed-in app.
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } on SocialAuthException catch (error) {
+      _showError(error.message);
+    } on AuthException catch (error) {
+      _showError(error.message);
+    } catch (_) {
+      _showError('Inscription impossible pour le moment.');
+    } finally {
+      if (mounted) setState(() => _socialBusy = null);
+    }
+  }
+
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -376,6 +402,12 @@ class _RegisterPageState extends State<RegisterPage> {
             style: TextStyle(color: palette.muted, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 20),
+          if (!_isProvider) ...[
+            _quickSignUp(palette),
+            const SizedBox(height: 16),
+            _orDivider(palette),
+            const SizedBox(height: 14),
+          ],
           _verificationMethod(palette),
           const SizedBox(height: 16),
           _textField(
@@ -612,6 +644,72 @@ class _RegisterPageState extends State<RegisterPage> {
     );
   }
 
+  /// Google / Apple one-tap account creation (client accounts only).
+  Widget _quickSignUp(AppPalette palette) {
+    final busy = _socialBusy;
+    final disabled = busy != null || _loading;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          'Inscription rapide',
+          style: TextStyle(
+            color: palette.ink,
+            fontSize: 12,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _SocialButton(
+          key: const ValueKey('social-google'),
+          label: 'Continuer avec Google',
+          background: Colors.white,
+          foreground: const Color(0xFF1F1F1F),
+          border: const Color(0xFFDADCE0),
+          icon: Image.asset(
+            'assets/images/google_g_logo.png',
+            width: 20,
+            height: 20,
+            filterQuality: FilterQuality.medium,
+          ),
+          loading: busy == SocialProvider.google,
+          onTap: disabled ? null : () => _socialSignUp(SocialProvider.google),
+        ),
+        const SizedBox(height: 10),
+        _SocialButton(
+          key: const ValueKey('social-apple'),
+          label: 'Continuer avec Apple',
+          background: const Color(0xFF000000),
+          foreground: Colors.white,
+          border: const Color(0xFF000000),
+          icon: const Icon(Icons.apple, size: 21, color: Colors.white),
+          loading: busy == SocialProvider.apple,
+          onTap: disabled ? null : () => _socialSignUp(SocialProvider.apple),
+        ),
+      ],
+    );
+  }
+
+  Widget _orDivider(AppPalette palette) {
+    return Row(
+      children: [
+        Expanded(child: Divider(color: palette.border, height: 1)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Text(
+            'ou',
+            style: TextStyle(
+              color: palette.muted,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        Expanded(child: Divider(color: palette.border, height: 1)),
+      ],
+    );
+  }
+
   Widget _verificationMethod(AppPalette palette) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -810,6 +908,87 @@ class _ChannelCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(color: palette.muted, fontSize: 9.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SocialButton extends StatelessWidget {
+  const _SocialButton({
+    super.key,
+    required this.label,
+    required this.icon,
+    required this.background,
+    required this.foreground,
+    required this.border,
+    required this.onTap,
+    this.loading = false,
+  });
+
+  final String label;
+  final Widget icon;
+  final Color background;
+  final Color foreground;
+  final Color border;
+  final VoidCallback? onTap;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      label: label,
+      child: Material(
+        color: background,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            height: 50,
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: border),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(
+                  width: 22,
+                  height: 22,
+                  child: Center(
+                    child: loading
+                        ? SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: foreground,
+                            ),
+                          )
+                        : icon,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: foreground,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.1,
+                    ),
+                  ),
                 ),
               ],
             ),
