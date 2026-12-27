@@ -13,18 +13,26 @@ import asyncio
 import hashlib
 import hmac
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 import httpx
 import jwt
 
 from ..config import settings
-from ..errors import AppError, not_configured
+from ..errors import AppError, not_configured, unauthorized
+from ..security import ALGORITHM as JWT_ALGORITHM
 
 GOOGLE_TOKENINFO_URL = "https://oauth2.googleapis.com/tokeninfo"
 GOOGLE_ISSUERS = {"https://accounts.google.com", "accounts.google.com"}
 APPLE_ISSUER = "https://appleid.apple.com"
 APPLE_JWKS_URL = "https://appleid.apple.com/auth/keys"
+
+# Short-lived signed hand-off between the provider verification and the
+# "complete my profile" step that asks only for role / phone.
+SOCIAL_REGISTRATION_PURPOSE = "social_registration"
+SOCIAL_REGISTRATION_TTL_MINUTES = 15
+_REGISTRATION_ERROR = "Session d’inscription expirée. Recommencez avec Google ou Apple."
 
 
 @dataclass(frozen=True)
@@ -172,4 +180,51 @@ async def verify_apple_token(
         email=email,
         name=name[:120] if name else None,
         avatar_url=None,
+    )
+
+
+def issue_registration_token(identity: SocialIdentity) -> str:
+    """Signs the verified provider identity for the completion step."""
+    now = datetime.now(timezone.utc)
+    payload = {
+        "purpose": SOCIAL_REGISTRATION_PURPOSE,
+        "provider": identity.provider,
+        "sub": identity.subject,
+        "email": identity.email.strip().lower(),
+        "name": identity.name,
+        "avatar": identity.avatar_url,
+        "iat": now,
+        "exp": now + timedelta(minutes=SOCIAL_REGISTRATION_TTL_MINUTES),
+    }
+    return jwt.encode(payload, settings.JWT_ACCESS_SECRET, algorithm=JWT_ALGORITHM)
+
+
+def read_registration_token(token: str) -> SocialIdentity:
+    """Reads the hand-off token; rejects access tokens and expired tokens."""
+    try:
+        claims = jwt.decode(
+            token,
+            settings.JWT_ACCESS_SECRET,
+            algorithms=[JWT_ALGORITHM],
+            options={
+                "require": ["exp", "iat", "purpose", "provider", "sub", "email"]
+            },
+        )
+    except jwt.PyJWTError:
+        raise unauthorized(_REGISTRATION_ERROR)
+    if claims.get("purpose") != SOCIAL_REGISTRATION_PURPOSE:
+        raise unauthorized(_REGISTRATION_ERROR)
+    provider = claims.get("provider")
+    subject = str(claims.get("sub") or "").strip()
+    email = str(claims.get("email") or "").strip().lower()
+    if provider not in ("google", "apple") or not subject or "@" not in email:
+        raise unauthorized(_REGISTRATION_ERROR)
+    name = claims.get("name")
+    avatar = claims.get("avatar")
+    return SocialIdentity(
+        provider=provider,
+        subject=subject,
+        email=email,
+        name=str(name).strip() if name else None,
+        avatar_url=str(avatar) if avatar else None,
     )

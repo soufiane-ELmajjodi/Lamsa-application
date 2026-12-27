@@ -1107,6 +1107,39 @@ const Map<String, ({String en, String ar})> kStrings = {
     en: 'Unable to sign in with Apple right now.',
     ar: 'ما قدرناش ندخلو عبر Apple دابا.',
   ),
+  'Connexion rapide': (en: 'Quick sign-in', ar: 'دخول سريع'),
+  'Compte vérifié avec Google': (
+    en: 'Account verified with Google',
+    ar: 'حساب متأكد عبر Google',
+  ),
+  'Compte vérifié avec Apple': (
+    en: 'Account verified with Apple',
+    ar: 'حساب متأكد عبر Apple',
+  ),
+  'Complétez uniquement les informations manquantes pour créer votre compte.': (
+    en: 'Only fill in the missing details to create your account.',
+    ar: 'كمّل غير المعلومات الناقصة باش تصاوب حسابك.',
+  ),
+  'Numéro de téléphone (facultatif)': (
+    en: 'Phone number (optional)',
+    ar: 'رقم الهاتف (اختياري)',
+  ),
+  'Requis pour votre établissement.': (
+    en: 'Required for your business.',
+    ar: 'ضروري لصالونك.',
+  ),
+  'Utilisé par les professionnels pour vous joindre.': (
+    en: 'Used by professionals to contact you.',
+    ar: 'كيستعملوه المهنيين باش يتواصلو معاك.',
+  ),
+  'Un compte non vérifié existe déjà avec cet e-mail. Connectez-vous ou terminez sa vérification.': (
+    en: 'An unverified account already uses this e-mail. Sign in or finish its verification.',
+    ar: 'كاين حساب ما متأكدش بنفس هاد الإيميل. دخل ولا كمّل التحقق ديالو.',
+  ),
+  'Session d’inscription expirée. Recommencez avec Google ou Apple.': (
+    en: 'Sign-up session expired. Start again with Google or Apple.',
+    ar: 'صلاحية جلسة التسجيل سالات. عاود بدا مع Google ولا Apple.',
+  ),
   'Afficher': (en: 'Show', ar: 'وري'),
   'Masquer': (en: 'Hide', ar: 'خبي'),
 

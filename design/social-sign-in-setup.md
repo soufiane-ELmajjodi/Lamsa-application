@@ -1,105 +1,120 @@
-# Inscription avec Google / Apple — configuration
+# Connexion et création de compte avec Google / Apple — configuration
 
-L'écran de création de compte client affiche deux boutons :
+Les pages **Login** et **Register** affichent « Continuer avec Google »
+(icône officielle `assets/images/google_g_logo.png`) et
+« Continuer avec Apple » (`Icons.apple`). L'inscription classique et le design
+existant restent inchangés.
 
-- **Continuer avec Google** (icône officielle `assets/images/google_g_logo.png`)
-- **Continuer avec Apple** (`Icons.apple`)
-
-Le code est complet des deux côtés (app Flutter + API FastAPI). Tant que les
-identifiants ci-dessous ne sont pas renseignés, chaque bouton affiche un
-message clair (« La connexion Google / Apple n'est pas encore configurée. »)
-et aucun compte n'est créé. Seuls les **comptes client** peuvent être ouverts
-par Google / Apple ; le formulaire professionnel reste e-mail / téléphone.
-
-## Flux
+## Fonctionnement
 
 1. L'app obtient un jeton d'identité via la feuille native Google Sign-In
    (`google_sign_in` 7.x) ou Sign in with Apple (`sign_in_with_apple` 8.x,
-   avec un nonce aléatoire dont le SHA-256 est embarqué dans le jeton).
+   nonce aléatoire dont le SHA-256 est embarqué dans le jeton).
 2. `POST /api/v1/auth/social/google` `{ "idToken": "…" }` ou
-   `POST /api/v1/auth/social/apple` `{ "identityToken": "…", "nonce": "…", "fullName": "…" }`.
-3. Le backend vérifie le jeton auprès du fournisseur
-   (`app/services/oauth.py`) : signature, émetteur, audience, expiration,
-   e-mail vérifié, nonce pour Apple.
-4. `auth_service.social_login` ouvre une session Lamsa (`accessToken`,
-   `refreshToken`, `user`) : crée un compte `CLIENT` vérifié si l'e-mail est
-   inconnu, sinon rattache et connecte le compte existant.
+   `POST /api/v1/auth/social/apple`
+   `{ "identityToken": "…", "nonce": "…", "fullName": "…" }`.
+3. Le backend vérifie le jeton (`app/services/oauth.py`) : signature,
+   émetteur, audience, expiration, e-mail vérifié, nonce pour Apple.
+4. **Compte existant** : s'il est déjà vérifié, la session Lamsa est émise
+   (`accessToken` / `refreshToken`, mêmes JWT que la connexion classique).
+   - Un compte existant dont l'e-mail n'est **pas vérifié** n'est jamais
+     rattaché automatiquement (erreur 409). Aucun rapprochement par téléphone
+     n'est fait, car Google / Apple ne vérifient pas le téléphone.
+5. **Nouveau compte** : rien n'est créé en base à cette étape. Le backend
+   renvoie `{ "registrationRequired": true, "registrationToken": "…", "profile": {…} }`
+   où `registrationToken` est un JWT signé de 15 minutes portant l'e-mail et le
+   nom vérifiés par le fournisseur.
+6. L'app demande **uniquement les informations manquantes** :
+   - rôle **Client** ou **Professionnel** (si non déjà choisi) ;
+   - téléphone (facultatif pour un client, obligatoire pour un professionnel) ;
+   - pour un professionnel : les étapes établissement existantes.
+7. `POST /api/v1/auth/social/complete`
+   `{ "registrationToken", "role", "phone", "businessProfile" }` crée le
+   compte dans PostgreSQL avec les règles de l'inscription classique
+   (e-mails réservés, doublons e-mail/téléphone refusés) mais **sans OTP**
+   (e-mail déjà vérifié par Google / Apple), puis renvoie la session JWT.
+   Une double soumission renvoie la session du compte existant au lieu de
+   créer un doublon.
+
+## Identifiants à configurer
+
+| Où | Variable | Valeur |
+| --- | --- | --- |
+| `backend-fastapi/.env` | `GOOGLE_OAUTH_CLIENT_IDS` | IDs OAuth acceptés comme audience du jeton Google, séparés par des virgules : client **iOS** (bundle `com.example.flutterApplication1`), client **Web** (Server client ID), éventuellement client Android/Web |
+| `backend-fastapi/.env` | `APPLE_OAUTH_CLIENT_IDS` | Bundle ID iOS `com.example.flutterApplication1` et, pour Android/Web, l'identifiant du **Service ID** Apple |
+| `ios/Flutter/OAuth.xcconfig` | `GOOGLE_IOS_CLIENT_ID` | Client OAuth Google « Application iOS » |
+| `ios/Flutter/OAuth.xcconfig` | `GOOGLE_IOS_REVERSED_CLIENT_ID` | Même ID inversé (`com.googleusercontent.apps.…`) |
+| `ios/Flutter/OAuth.xcconfig` | `GOOGLE_SERVER_CLIENT_ID` | Client OAuth Google **Web** (Server client ID) |
+| `--dart-define` Flutter | `GOOGLE_IOS_CLIENT_ID` | Même valeur que dans `OAuth.xcconfig` |
+| `--dart-define` Flutter | `GOOGLE_SERVER_CLIENT_ID` | Même valeur que dans `OAuth.xcconfig` (utilisé sur Android) |
+| `--dart-define` Flutter | `APPLE_SIGN_IN_ENABLED` | `true` pour activer Sign in with Apple |
+| `--dart-define` Flutter | `APPLE_WEB_CLIENT_ID` | Service ID Apple (Android / Web uniquement) |
+| `--dart-define` Flutter | `APPLE_WEB_REDIRECT_URI` | URL de retour HTTPS du Service ID (Android / Web uniquement) |
+
+Bundle / package actuels : iOS `com.example.flutterApplication1`
+(`PRODUCT_BUNDLE_IDENTIFIER`), Android `com.example.flutter_application_1`.
 
 ## 1. Google Cloud Console
 
-Créer un projet OAuth (écran de consentement) puis trois identifiants
-clients si nécessaire :
+Créer un projet OAuth (écran de consentement) puis les identifiants clients :
 
-| Client OAuth | Utilisé pour |
-| --- | --- |
-| Application iOS | Bundle ID de l'app (actuellement `com.example.flutter_application_1`) |
-| Application Android | Package `com.example.flutter_application_1` + empreinte SHA-1 du keystore |
-| Application Web | « Server client ID » pour Android / audience backend |
+- **Application iOS** : bundle `com.example.flutterApplication1`.
+- **Application Web** : sert de *Server client ID* (Android et backend).
+- **Application Android** : package `com.example.flutter_application_1` +
+  empreinte SHA-1 du keystore utilisé (`./gradlew signingReport`).
 
-### Backend (`backend-fastapi/.env`)
+Backend : renseigner `GOOGLE_OAUTH_CLIENT_IDS` puis
+`pip install -r requirements.txt` (ajoute `cryptography`, nécessaire à la
+vérification des jetons Apple).
 
-```env
-GOOGLE_OAUTH_CLIENT_IDS=IOS_CLIENT_ID.apps.googleusercontent.com,SERVER_CLIENT_ID.apps.googleusercontent.com
-```
-
-Installer la nouvelle dépendance :
-
-```bash
-pip install -r requirements.txt   # ajoute cryptography (vérification Apple)
-```
-
-### App Flutter
+App Flutter :
 
 ```bash
 flutter run \
-  --dart-define=GOOGLE_IOS_CLIENT_ID=IOS_CLIENT_ID.apps.googleusercontent.com \
-  --dart-define=GOOGLE_SERVER_CLIENT_ID=SERVER_CLIENT_ID.apps.googleusercontent.com
+  --dart-define=GOOGLE_IOS_CLIENT_ID=IOS_ID.apps.googleusercontent.com \
+  --dart-define=GOOGLE_SERVER_CLIENT_ID=SERVER_ID.apps.googleusercontent.com
 ```
 
-Sur iOS, ajouter aussi l'URL scheme inversé du client iOS dans
-`ios/Runner/Info.plist` (obligatoire pour le retour de la feuille Google) :
+## 2. iOS (déjà câblé côté projet)
 
-```xml
-<key>CFBundleURLTypes</key>
-<array>
-  <dict>
-    <key>CFBundleTypeRole</key>
-    <string>Editor</string>
-    <key>CFBundleURLSchemes</key>
-    <array>
-      <string>com.googleusercontent.apps.IOS_CLIENT_ID</string>
-    </array>
-  </dict>
-</array>
-```
+- `ios/Flutter/Info.plist` lit `$(GOOGLE_IOS_CLIENT_ID)`,
+  `$(GOOGLE_IOS_REVERSED_CLIENT_ID)` et `$(GOOGLE_SERVER_CLIENT_ID)`
+  (`GIDClientID`, `GIDServerClientID`, `CFBundleURLSchemes`).
+- `ios/Flutter/OAuth.xcconfig` est inclus par `Debug.xcconfig` et
+  `Release.xcconfig` : il ne reste qu'à y coller les trois valeurs.
+- `ios/Runner/Runner.entitlements` contient
+  `com.apple.developer.applesignin = [Default]` et est référencé par
+  `CODE_SIGN_ENTITLEMENTS` dans les trois configurations Runner.
+- Côté Apple Developer : activer la capability **Sign in with Apple** sur
+  l'App ID `com.example.flutterApplication1` et sélectionner votre équipe dans
+  Xcode (Signing & Capabilities).
 
-Sur Android, la configuration Google Services (ou le `serverClientId` passé
-à `GoogleSignIn.initialize`) utilise le client Web.
+## 3. Android (déjà câblé côté projet)
 
-## 2. Sign in with Apple
-
-1. Dans le portail Apple Developer : activer la capability **Sign in with
-   Apple** sur l'App ID (`com.example.flutter_application_1`).
-2. Dans Xcode (target `Runner` → Signing & Capabilities), ajouter la
-   capability **Sign in with Apple** (crée le fichier `.entitlements`).
-3. Backend : déclarer le bundle ID comme audience acceptée :
-
-```env
-APPLE_OAUTH_CLIENT_IDS=com.example.flutter_application_1
-```
-
-4. App Flutter : activer le bouton une fois l'entitlement en place :
+- `AndroidManifest.xml` déclare l'activité de retour
+  `SignInWithAppleCallback` (`signinwithapple://callback`) ; `MainActivity`
+  est déjà en `singleTop`.
+- Google : passer `GOOGLE_SERVER_CLIENT_ID` (client Web) et enregistrer le
+  client Android (package + SHA-1) dans Google Cloud Console.
+- Apple (optionnel sur Android) : créer un **Service ID** + clé Sign in with
+  Apple, ajouter l'URL de retour HTTPS dans Apple Developer. Cette URL doit
+  rediriger vers `intent://callback?<paramètres>#Intent;package=com.example.flutter_application_1;scheme=signinwithapple;end`
+  (voir le README de `sign_in_with_apple`), puis lancer :
 
 ```bash
-flutter run --dart-define=APPLE_SIGN_IN_ENABLED=true
+flutter run \
+  --dart-define=GOOGLE_SERVER_CLIENT_ID=SERVER_ID.apps.googleusercontent.com \
+  --dart-define=APPLE_SIGN_IN_ENABLED=true \
+  --dart-define=APPLE_WEB_CLIENT_ID=com.example.lamsa.service \
+  --dart-define=APPLE_WEB_REDIRECT_URI=https://api.example.com/auth/apple/callback
 ```
 
 ## Vérifications
 
-- Flutter : `flutter test test/social_signup_test.dart`
+- Flutter : `flutter test test/social_signup_test.dart test/register_role_test.dart`
 - Backend : `pytest backend-fastapi/tests/test_oauth.py`
+- Build iOS : `flutter build ios --simulator --debug`
 
-Le backend refuse les jetons dont l'audience n'est pas listée, expirés,
-signés par une autre clé, ou dont l'e-mail n'est pas vérifié par le
-fournisseur. Un compte désactivé (`isActive = false`) ne peut pas se connecter
-via Google / Apple.
+Le backend refuse les jetons d'audience inconnue, expirés, mal signés, ou
+dont l'e-mail n'est pas vérifié par le fournisseur. Un compte désactivé
+(`isActive = false`) ne peut pas se connecter via Google / Apple.

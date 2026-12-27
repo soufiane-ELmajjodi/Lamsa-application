@@ -58,12 +58,14 @@ abstract class SocialAuthService {
 /// Configuration is injected at build time so the app never calls a provider
 /// that has not been set up yet:
 ///
-/// * `GOOGLE_IOS_CLIENT_ID` — iOS OAuth client ID (also add its reversed ID
-///   as a URL scheme in `Info.plist`).
+/// * `GOOGLE_IOS_CLIENT_ID` — iOS OAuth client ID (also set it, with its
+///   reversed ID, in `ios/Flutter/OAuth.xcconfig` for `Info.plist`).
 /// * `GOOGLE_SERVER_CLIENT_ID` — Web OAuth client ID used as the server
 ///   client ID on Android.
 /// * `APPLE_SIGN_IN_ENABLED=true` — once the Sign in with Apple capability is
 ///   enabled on the App ID and the Runner entitlement.
+/// * `APPLE_WEB_CLIENT_ID` / `APPLE_WEB_REDIRECT_URI` — Apple Service ID and
+///   server return URL, required for Sign in with Apple on Android/Web.
 ///
 /// See `design/social-sign-in-setup.md`.
 class NativeSocialAuthService implements SocialAuthService {
@@ -78,6 +80,12 @@ class NativeSocialAuthService implements SocialAuthService {
   static const bool appleSignInEnabled = bool.fromEnvironment(
     'APPLE_SIGN_IN_ENABLED',
   );
+  static const String appleWebClientId = String.fromEnvironment(
+    'APPLE_WEB_CLIENT_ID',
+  );
+  static const String appleWebRedirectUri = String.fromEnvironment(
+    'APPLE_WEB_REDIRECT_URI',
+  );
 
   bool _googleInitialized = false;
 
@@ -86,6 +94,17 @@ class NativeSocialAuthService implements SocialAuthService {
       return googleIosClientId.isNotEmpty;
     }
     return googleServerClientId.isNotEmpty;
+  }
+
+  static bool get _appleNeedsWebFlow =>
+      kIsWeb || defaultTargetPlatform == TargetPlatform.android;
+
+  bool get _appleConfigured {
+    if (!appleSignInEnabled) return false;
+    if (_appleNeedsWebFlow) {
+      return appleWebClientId.isNotEmpty && appleWebRedirectUri.isNotEmpty;
+    }
+    return true;
   }
 
   @override
@@ -153,7 +172,7 @@ class NativeSocialAuthService implements SocialAuthService {
   }
 
   Future<SocialCredential> _authenticateApple() async {
-    if (!appleSignInEnabled) {
+    if (!_appleConfigured) {
       throw const SocialAuthException(
         'La connexion Apple n’est pas encore configurée.',
       );
@@ -172,6 +191,12 @@ class NativeSocialAuthService implements SocialAuthService {
           AppleIDAuthorizationScopes.fullName,
         ],
         nonce: hashedNonce,
+        webAuthenticationOptions: _appleNeedsWebFlow
+            ? WebAuthenticationOptions(
+                clientId: appleWebClientId,
+                redirectUri: Uri.parse(appleWebRedirectUri),
+              )
+            : null,
       );
       final identityToken = credential.identityToken;
       if (identityToken == null || identityToken.isEmpty) {

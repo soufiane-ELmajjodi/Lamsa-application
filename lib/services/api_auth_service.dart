@@ -39,20 +39,20 @@ class ApiAuthService implements AuthService {
   }
 
   @override
-  Future<User> signInWithGoogle({required String idToken}) async {
+  Future<SocialAuthResult> signInWithGoogle({required String idToken}) async {
     try {
       final response = await _client.post(
         '/auth/social/google',
         body: {'idToken': idToken},
       );
-      return await _applySession(response['data']);
+      return await _socialResult(response);
     } on ApiException catch (error) {
       throw AuthException(error.message);
     }
   }
 
   @override
-  Future<User> signInWithApple({
+  Future<SocialAuthResult> signInWithApple({
     required String identityToken,
     String? nonce,
     String? fullName,
@@ -67,10 +67,57 @@ class ApiAuthService implements AuthService {
             'fullName': fullName.trim(),
         },
       );
+      return await _socialResult(response);
+    } on ApiException catch (error) {
+      throw AuthException(error.message);
+    }
+  }
+
+  @override
+  Future<User> completeSocialRegistration({
+    required String registrationToken,
+    required UserRole role,
+    String? phone,
+    ProfessionalRegistration? professionalRegistration,
+  }) async {
+    try {
+      final response = await _client.post(
+        '/auth/social/complete',
+        body: {
+          'registrationToken': registrationToken,
+          'role': role == UserRole.provider ? 'SALON_OWNER' : 'CLIENT',
+          if (phone != null && phone.trim().isNotEmpty) 'phone': phone.trim(),
+          if (role == UserRole.provider && professionalRegistration != null)
+            'businessProfile': professionalRegistration.toJson(),
+        },
+      );
       return await _applySession(response['data']);
     } on ApiException catch (error) {
       throw AuthException(error.message);
     }
+  }
+
+  Future<SocialAuthResult> _socialResult(Map<String, dynamic> response) async {
+    final data = response['data'];
+    if (data is! Map) {
+      throw const AuthException('Réponse inattendue du serveur.');
+    }
+    if (data['registrationRequired'] == true) {
+      final profile = data['profile'];
+      final token = data['registrationToken'];
+      if (profile is! Map || token is! String || token.isEmpty) {
+        throw const AuthException('Réponse inattendue du serveur.');
+      }
+      return SocialRegistrationRequired(
+        registrationToken: token,
+        provider: profile['provider'] as String? ?? 'google',
+        email: profile['email'] as String? ?? '',
+        fullName: profile['fullName'] as String? ?? '',
+        avatarUrl: profile['avatarUrl'] as String?,
+      );
+    }
+    final user = await _applySession(data);
+    return SocialSignedIn(user);
   }
 
   @override
@@ -282,10 +329,7 @@ class ApiAuthService implements AuthService {
       // token alone identifies the session (no bearer header needed).
       unawaited(
         _client
-            .post(
-              '/auth/logout',
-              body: {'refreshToken': token},
-            )
+            .post('/auth/logout', body: {'refreshToken': token})
             .then<void>((_) {}, onError: (Object _) {}),
       );
     }

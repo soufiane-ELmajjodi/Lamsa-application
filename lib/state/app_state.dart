@@ -323,22 +323,43 @@ class AppState extends ChangeNotifier {
     await loadFavorites();
   }
 
-  /// Creates or signs in a client account with the native Google sheet.
-  Future<void> signInWithGoogle() async {
+  /// Signs in with the native Google sheet. Existing verified accounts get a
+  /// session immediately; new identities get back the profile fields to ask.
+  Future<SocialAuthResult> signInWithGoogle() async {
     final credential = await _socialAuth.authenticate(SocialProvider.google);
-    final user = await _auth.signInWithGoogle(idToken: credential.idToken);
-    await _completeSocialSignIn(user);
+    final result = await _auth.signInWithGoogle(idToken: credential.idToken);
+    if (result is SocialSignedIn) await _completeSocialSignIn(result.user);
+    return result;
   }
 
-  /// Creates or signs in a client account with the native Apple sheet.
-  Future<void> signInWithApple() async {
+  /// Signs in with the native Apple sheet (same contract as Google).
+  Future<SocialAuthResult> signInWithApple() async {
     final credential = await _socialAuth.authenticate(SocialProvider.apple);
-    final user = await _auth.signInWithApple(
+    final result = await _auth.signInWithApple(
       identityToken: credential.idToken,
       nonce: credential.nonce,
       fullName: credential.fullName,
     );
+    if (result is SocialSignedIn) await _completeSocialSignIn(result.user);
+    return result;
+  }
+
+  /// Creates the account of a provider-verified identity with the missing
+  /// details (role, phone and, for professionals, the business profile).
+  Future<User> completeSocialRegistration({
+    required SocialRegistrationRequired pending,
+    required UserRole role,
+    String? phone,
+    ProfessionalRegistration? professionalRegistration,
+  }) async {
+    final user = await _auth.completeSocialRegistration(
+      registrationToken: pending.registrationToken,
+      role: role,
+      phone: phone,
+      professionalRegistration: professionalRegistration,
+    );
     await _completeSocialSignIn(user);
+    return user;
   }
 
   Future<void> _completeSocialSignIn(User user) async {

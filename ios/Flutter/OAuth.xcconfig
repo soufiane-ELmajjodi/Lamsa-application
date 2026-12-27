@@ -1,0 +1,14 @@
+// Google Sign-In identifiers for iOS (Google Cloud Console → Credentials →
+// OAuth client ID → Application iOS for bundle ID com.example.flutterApplication1).
+//
+// Copy the values from the downloaded client configuration:
+//   GOOGLE_IOS_CLIENT_ID = 1234-abc.apps.googleusercontent.com
+//   GOOGLE_IOS_REVERSED_CLIENT_ID = com.googleusercontent.apps.1234-abc
+//   GOOGLE_SERVER_CLIENT_ID = 5678-xyz.apps.googleusercontent.com   (Web client)
+//
+// Info.plist reads these variables (GIDClientID, URL scheme, GIDServerClientID).
+// The same values are passed to Dart with --dart-define (see
+// design/social-sign-in-setup.md).
+GOOGLE_IOS_CLIENT_ID =
+GOOGLE_IOS_REVERSED_CLIENT_ID =
+GOOGLE_SERVER_CLIENT_ID =

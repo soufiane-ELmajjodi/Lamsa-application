@@ -66,40 +66,111 @@ class LocalAuthService implements AuthService {
   @override
   Future<User?> restoreSession() async => _currentUser;
 
-  @override
-  Future<User> signInWithGoogle({required String idToken}) =>
-      _socialSignIn(email: 'social.google@lamsa.test', name: 'Compte Google');
+  final Map<String, ({String provider, String email, String fullName})>
+  _pendingSocial = {};
+  int _pendingCounter = 0;
 
   @override
-  Future<User> signInWithApple({
+  Future<SocialAuthResult> signInWithGoogle({required String idToken}) =>
+      _socialStart(
+        provider: 'google',
+        email: 'social.google@lamsa.test',
+        fullName: 'Compte Google',
+      );
+
+  @override
+  Future<SocialAuthResult> signInWithApple({
     required String identityToken,
     String? nonce,
     String? fullName,
-  }) => _socialSignIn(
+  }) => _socialStart(
+    provider: 'apple',
     email: 'social.apple@lamsa.test',
-    name: fullName == null || fullName.trim().isEmpty
+    fullName: fullName == null || fullName.trim().isEmpty
         ? 'Compte Apple'
         : fullName.trim(),
   );
 
-  Future<User> _socialSignIn({
+  Future<SocialAuthResult> _socialStart({
+    required String provider,
     required String email,
-    required String name,
+    required String fullName,
   }) async {
     await _delay();
-    var account = _accounts[email];
-    if (account == null) {
-      account = _Account(
-        id: 'u${_accounts.length + 1}',
-        name: name,
-        email: email,
-        password: '',
-        role: UserRole.client,
-        verified: true,
-        channel: VerificationChannel.email,
-      );
-      _save(account);
+    final existing = _accounts[email];
+    if (existing != null) {
+      if (!existing.verified) {
+        throw const AuthException(
+          'Un compte non vérifié existe déjà avec cet e-mail. '
+          'Connectez-vous ou terminez sa vérification.',
+        );
+      }
+      _currentUser = _user(existing);
+      return SocialSignedIn(_currentUser!);
     }
+    final token = 'social-$provider-${++_pendingCounter}';
+    _pendingSocial[token] = (
+      provider: provider,
+      email: email,
+      fullName: fullName,
+    );
+    return SocialRegistrationRequired(
+      registrationToken: token,
+      provider: provider,
+      email: email,
+      fullName: fullName,
+    );
+  }
+
+  @override
+  Future<User> completeSocialRegistration({
+    required String registrationToken,
+    required UserRole role,
+    String? phone,
+    ProfessionalRegistration? professionalRegistration,
+  }) async {
+    await _delay();
+    final pending = _pendingSocial[registrationToken];
+    if (pending == null) {
+      throw const AuthException(
+        'Session d’inscription expirée. Recommencez avec Google ou Apple.',
+      );
+    }
+    final existing = _accounts[pending.email];
+    if (existing != null) {
+      if (!existing.verified) {
+        throw const AuthException(
+          'Un compte non vérifié existe déjà avec cet e-mail. '
+          'Connectez-vous ou terminez sa vérification.',
+        );
+      }
+      _currentUser = _user(existing);
+      return _currentUser!;
+    }
+    final normalizedPhone = phone?.trim();
+    if (normalizedPhone != null && normalizedPhone.isNotEmpty) {
+      for (final account in _accounts.values) {
+        if (account.phone == normalizedPhone) {
+          throw const AuthException(
+            'Un compte existe déjà avec ce numéro de téléphone.',
+          );
+        }
+      }
+    }
+    final account = _Account(
+      id: 'u${_accounts.length + 1}',
+      name: pending.fullName,
+      email: pending.email,
+      password: '',
+      phone: (normalizedPhone == null || normalizedPhone.isEmpty)
+          ? null
+          : normalizedPhone,
+      role: role,
+      verified: true,
+      channel: VerificationChannel.email,
+    );
+    _save(account);
+    _pendingSocial.remove(registrationToken);
     _currentUser = _user(account);
     return _currentUser!;
   }

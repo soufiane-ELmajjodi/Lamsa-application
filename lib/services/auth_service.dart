@@ -12,6 +12,36 @@ enum VerificationChannel {
       value == 'PHONE' ? phone : email;
 }
 
+/// Outcome of a Google / Apple sign-in attempt.
+sealed class SocialAuthResult {
+  const SocialAuthResult();
+}
+
+/// The e-mail already belongs to a verified account: the session is live.
+class SocialSignedIn extends SocialAuthResult {
+  const SocialSignedIn(this.user);
+
+  final User user;
+}
+
+/// First social sign-in for this e-mail. The provider verified the identity;
+/// only the missing details (role, phone) remain before the account is created.
+class SocialRegistrationRequired extends SocialAuthResult {
+  const SocialRegistrationRequired({
+    required this.registrationToken,
+    required this.provider,
+    required this.email,
+    required this.fullName,
+    this.avatarUrl,
+  });
+
+  final String registrationToken;
+  final String provider;
+  final String email;
+  final String fullName;
+  final String? avatarUrl;
+}
+
 /// Result of a successful sign-up: the account exists but no session is
 /// issued until the 6-digit code sent by e-mail is verified.
 class PendingVerification {
@@ -41,16 +71,26 @@ class PendingVerification {
 abstract class AuthService {
   Future<User> signIn({required String email, required String password});
 
-  /// Signs in, or opens a client account, from a Google ID token that the
-  /// API verifies with Google.
-  Future<User> signInWithGoogle({required String idToken});
+  /// Signs in an existing account from a Google ID token verified by the API,
+  /// or returns the verified identity when only the missing profile is left.
+  Future<SocialAuthResult> signInWithGoogle({required String idToken});
 
-  /// Signs in, or opens a client account, from an Apple identity token.
+  /// Signs in an existing account from an Apple identity token, or returns
+  /// the verified identity when only the missing profile is left.
   /// [nonce] is the raw nonce whose SHA-256 is embedded in the token.
-  Future<User> signInWithApple({
+  Future<SocialAuthResult> signInWithApple({
     required String identityToken,
     String? nonce,
     String? fullName,
+  });
+
+  /// Creates the account for a provider-verified identity with the missing
+  /// details (role, phone, and the business profile for professionals).
+  Future<User> completeSocialRegistration({
+    required String registrationToken,
+    required UserRole role,
+    String? phone,
+    ProfessionalRegistration? professionalRegistration,
   });
 
   /// Restores the session saved on this device, or null when signed out.
