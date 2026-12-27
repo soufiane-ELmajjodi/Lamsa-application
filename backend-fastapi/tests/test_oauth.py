@@ -564,6 +564,10 @@ def test_social_complete_double_submit_signs_in_instead_of_duplicating(monkeypat
 
 
 def test_classic_registration_still_sends_the_otp(monkeypatch):
+    # Independent from the developer's .env (which may disable OTP locally).
+    monkeypatch.setattr(
+        auth_service.settings, "AUTH_REQUIRE_EMAIL_VERIFICATION", True
+    )
     sent = []
 
     async def send_code(db, user, channel, enforce_cooldown=True):
