@@ -11,6 +11,21 @@ import 'support/fakes.dart';
 import 'support/owner_tools_fakes.dart';
 
 class _FakeOwnerService implements OwnerService {
+  _FakeOwnerService({List<OwnerHours>? hours})
+    : hoursValue =
+          hours ??
+          [
+            for (var day = 0; day < 7; day++)
+              OwnerHours(
+                dayOfWeek: day,
+                isClosed: false,
+                opensAtMinutes: 540,
+                closesAtMinutes: 1140,
+              ),
+          ];
+
+  List<OwnerHours> hoursValue;
+  List<OwnerHours>? savedHours;
   bool staffActive = true;
   int toggleCalls = 0;
   bool confirmed = false;
@@ -175,17 +190,33 @@ class _FakeOwnerService implements OwnerService {
 
   @override
   Future<List<OwnerHours>> openingHours(String salonId) async => [
-    for (var day = 0; day < 7; day++)
-      OwnerHours(
-        dayOfWeek: day,
-        isClosed: false,
-        opensAtMinutes: 540,
-        closesAtMinutes: 1140,
-      ),
+    for (final hour in savedHours ?? hoursValue) hour,
   ];
 
   @override
-  Future<void> saveOpeningHours(String salonId, List<OwnerHours> hours) async {}
+  Future<void> saveOpeningHours(String salonId, List<OwnerHours> hours) async {
+    savedHours = [for (final hour in hours) hour];
+  }
+}
+
+Future<void> _openHoursEditor(WidgetTester tester) async {
+  final list = find.byType(Scrollable).first;
+  for (
+    var i = 0;
+    i < 12 && find.text('Horaires d’ouverture').evaluate().isEmpty;
+    i++
+  ) {
+    await tester.drag(list, const Offset(0, -500));
+    await tester.pumpAndSettle();
+  }
+  expect(find.text('Horaires d’ouverture'), findsOneWidget);
+  await tester.ensureVisible(find.text('Horaires d’ouverture'));
+  await tester.pumpAndSettle();
+  final edit = find.widgetWithText(TextButton, 'Modifier').first;
+  await tester.ensureVisible(edit);
+  await tester.pumpAndSettle();
+  await tester.tap(edit);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -390,5 +421,125 @@ void main() {
     expect(tools.assignedBookingId, 'booking-1');
     expect(tools.assignedProfessionalId, 'staff-1');
     expect(find.text('Réservation assignée à Karim (démo).'), findsOneWidget);
+  });
+
+  testWidgets('an unsaved salon starts from sensible opening hours', (
+    tester,
+  ) async {
+    final fake = _FakeOwnerService(hours: const []);
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('fr'),
+        supportedLocales: const [Locale('fr')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: CoiffeurPage(service: fake),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final list = find.byType(Scrollable).first;
+    for (
+      var i = 0;
+      i < 12 && find.text('Horaires d’ouverture').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.drag(list, const Offset(0, -500));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Horaires non renseignés.'), findsOneWidget);
+    expect(find.text('24h/24'), findsNothing);
+
+    await _openHoursEditor(tester);
+    // Defaults offered to the owner: 09:00 – 19:00, not fixed 24h/24.
+    expect(find.text('09:00'), findsWidgets);
+    expect(find.text('19:00'), findsWidgets);
+    expect(find.text('24:00'), findsNothing);
+
+    await tester.ensureVisible(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+
+    final saved = fake.savedHours;
+    expect(saved, isNotNull);
+    expect(saved!.length, 7);
+    for (final hour in saved) {
+      expect(hour.isClosed, isFalse);
+      expect(hour.opensAtMinutes, 9 * 60);
+      expect(hour.closesAtMinutes, 19 * 60);
+    }
+    expect(find.text('Horaires enregistrés.'), findsOneWidget);
+  });
+
+  testWidgets('a 24:00 closing time opens a valid picker and is kept', (
+    tester,
+  ) async {
+    final fake = _FakeOwnerService(
+      hours: [
+        for (var day = 0; day < 7; day++)
+          OwnerHours(
+            dayOfWeek: day,
+            isClosed: day == 6,
+            opensAtMinutes: 0,
+            closesAtMinutes: 24 * 60,
+          ),
+      ],
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        locale: const Locale('fr'),
+        supportedLocales: const [Locale('fr')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: CoiffeurPage(service: fake),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final list = find.byType(Scrollable).first;
+    for (
+      var i = 0;
+      i < 12 && find.text('Horaires d’ouverture').evaluate().isEmpty;
+      i++
+    ) {
+      await tester.drag(list, const Offset(0, -500));
+      await tester.pumpAndSettle();
+    }
+    // Full days read "24h/24" like the client-facing salon page.
+    expect(find.text('24h/24'), findsNWidgets(6));
+    expect(find.text('00:00 – 24:00'), findsNothing);
+
+    await _openHoursEditor(tester);
+    final closingButton = find.widgetWithText(TextButton, '24:00').first;
+    await tester.ensureVisible(closingButton);
+    await tester.pumpAndSettle();
+    await tester.tap(closingButton);
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(TimePickerDialog);
+    expect(dialog, findsOneWidget);
+    final dialogTexts = find
+        .descendant(of: dialog, matching: find.byType(Text))
+        .evaluate()
+        .map((element) => (element.widget as Text).data)
+        .toList();
+    // The picker never starts on the invalid hour 24.
+    expect(dialogTexts, isNot(contains('24')));
+    expect(dialogTexts.where((text) => text == '00').length, greaterThanOrEqualTo(2));
+
+    // Confirming 00:00 for a closing time keeps the end-of-day 24:00 value.
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TimePickerDialog), findsNothing);
+    expect(find.widgetWithText(TextButton, '24:00'), findsWidgets);
+
+    await tester.ensureVisible(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Enregistrer'));
+    await tester.pumpAndSettle();
+    final saved = fake.savedHours;
+    expect(saved, isNotNull);
+    expect(saved![0].opensAtMinutes, 0);
+    expect(saved[0].closesAtMinutes, 24 * 60);
+    expect(saved[6].isClosed, isTrue);
   });
 }

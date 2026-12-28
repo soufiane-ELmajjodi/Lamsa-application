@@ -74,6 +74,8 @@ void main() {
         home: RegisterPage(),
       ),
     );
+    await tester.ensureVisible(find.text('Professionnel'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Professionnel'));
     await tester.ensureVisible(find.text('Continuer'));
     await tester.pumpAndSettle();
@@ -138,6 +140,8 @@ void main() {
       ),
     );
 
+    await tester.ensureVisible(find.text('Professionnel'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Professionnel'));
     await tester.ensureVisible(find.text('Continuer'));
     await tester.pumpAndSettle();

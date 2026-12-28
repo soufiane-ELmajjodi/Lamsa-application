@@ -1722,65 +1722,67 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
             )
           else
             for (final hour in sorted)
-              Container(
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 9,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.42),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.66),
+              GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => _editHours(salon),
+                child: Container(
+                  margin: const EdgeInsets.only(bottom: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
                   ),
-                ),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 46,
-                      child: Text(
-                        _dayLabel(hour.dayOfWeek),
-                        style: const TextStyle(
-                          color: _ink,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.42),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.66),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      SizedBox(
+                        width: 46,
+                        child: Text(
+                          _dayLabel(hour.dayOfWeek),
+                          style: const TextStyle(
+                            color: _ink,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        hour.isClosed
-                            ? 'Fermé'
-                            : '${_hhmm(hour.opensAtMinutes)} – ${_hhmm(hour.closesAtMinutes)}',
-                        style: TextStyle(
-                          color: hour.isClosed ? _muted : _ink,
-                          fontSize: 12,
-                          fontWeight: hour.isClosed
-                              ? FontWeight.w500
-                              : FontWeight.w600,
+                      Expanded(
+                        child: Text(
+                          _hoursRangeLabel(hour),
+                          style: TextStyle(
+                            color: hour.isClosed ? _muted : _ink,
+                            fontSize: 12,
+                            fontWeight: hour.isClosed
+                                ? FontWeight.w500
+                                : FontWeight.w600,
+                          ),
                         ),
                       ),
-                    ),
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: hour.isClosed
-                            ? _muted.withValues(alpha: 0.5)
-                            : _green,
-                        boxShadow: hour.isClosed
-                            ? null
-                            : [
-                                BoxShadow(
-                                  color: _green.withValues(alpha: 0.35),
-                                  blurRadius: 6,
-                                ),
-                              ],
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: hour.isClosed
+                              ? _muted.withValues(alpha: 0.5)
+                              : _green,
+                          boxShadow: hour.isClosed
+                              ? null
+                              : [
+                                  BoxShadow(
+                                    color: _green.withValues(alpha: 0.35),
+                                    blurRadius: 6,
+                                  ),
+                                ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
         ],
@@ -1794,6 +1796,31 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
   String _hhmm(int minutes) =>
       '${(minutes ~/ 60).toString().padLeft(2, '0')}:'
       '${(minutes % 60).toString().padLeft(2, '0')}';
+
+  String _hoursRangeLabel(OwnerHours hour) {
+    if (hour.isClosed) return 'Fermé';
+    if (hour.opensAtMinutes <= 0 && hour.closesAtMinutes >= 24 * 60) {
+      return '24h/24';
+    }
+    return '${_hhmm(hour.opensAtMinutes)} – ${_hhmm(hour.closesAtMinutes)}';
+  }
+
+  /// The Material time picker only understands 00:00–23:59. A closing time
+  /// of 24:00 (end of day) is opened as 00:00 and mapped back on confirm.
+  TimeOfDay _hoursPickerTime(int minutes, {required bool closing}) {
+    final total = minutes.clamp(0, 24 * 60);
+    if (closing && total >= 24 * 60) {
+      return const TimeOfDay(hour: 0, minute: 0);
+    }
+    return TimeOfDay(hour: (total ~/ 60) % 24, minute: total % 60);
+  }
+
+  int _minutesFromPicker(TimeOfDay time, {required bool closing}) {
+    final minutes = time.hour * 60 + time.minute;
+    // Picking 00:00 as the closing time means the end of the day (24:00).
+    if (closing && minutes == 0) return 24 * 60;
+    return minutes;
+  }
 
   Future<void> _editHours(OwnerSalon salon) async {
     final drafts =
@@ -1880,15 +1907,10 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                                               final picked =
                                                   await showTimePicker(
                                                     context: context,
-                                                    initialTime: TimeOfDay(
-                                                      hour:
-                                                          drafts[index]
-                                                              .opensAtMinutes ~/
-                                                          60,
-                                                      minute:
-                                                          drafts[index]
-                                                              .opensAtMinutes %
-                                                          60,
+                                                    initialTime: _hoursPickerTime(
+                                                      drafts[index]
+                                                          .opensAtMinutes,
+                                                      closing: false,
                                                     ),
                                                   );
                                               if (picked == null) return;
@@ -1897,8 +1919,10 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                                                 drafts[index] = drafts[index]
                                                     .copyWith(
                                                       opensAtMinutes:
-                                                          picked.hour * 60 +
-                                                          picked.minute,
+                                                          _minutesFromPicker(
+                                                            picked,
+                                                            closing: false,
+                                                          ),
                                                     );
                                               });
                                             },
@@ -1925,15 +1949,10 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                                               final picked =
                                                   await showTimePicker(
                                                     context: context,
-                                                    initialTime: TimeOfDay(
-                                                      hour:
-                                                          drafts[index]
-                                                              .closesAtMinutes ~/
-                                                          60,
-                                                      minute:
-                                                          drafts[index]
-                                                              .closesAtMinutes %
-                                                          60,
+                                                    initialTime: _hoursPickerTime(
+                                                      drafts[index]
+                                                          .closesAtMinutes,
+                                                      closing: true,
                                                     ),
                                                   );
                                               if (picked == null) return;
@@ -1942,8 +1961,10 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                                                 drafts[index] = drafts[index]
                                                     .copyWith(
                                                       closesAtMinutes:
-                                                          picked.hour * 60 +
-                                                          picked.minute,
+                                                          _minutesFromPicker(
+                                                            picked,
+                                                            closing: true,
+                                                          ),
                                                     );
                                               });
                                             },
@@ -1963,6 +1984,7 @@ class _CoiffeurPageState extends State<CoiffeurPage> {
                                 value: !drafts[index].isClosed,
                                 activeTrackColor: const Color(0xFF9FE1B2),
                                 onChanged: (open) => setSheetState(() {
+                                  hoursError = null;
                                   drafts[index] = drafts[index].copyWith(
                                     isClosed: !open,
                                   );

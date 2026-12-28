@@ -1071,6 +1071,75 @@ const Map<String, ({String en, String ar})> kStrings = {
     en: 'Unable to sign up right now.',
     ar: 'ما قدرناش نسجلو دابا.',
   ),
+  'Inscription rapide': (en: 'Quick sign-up', ar: 'تسجيل سريع'),
+  'Continuer avec Google': (en: 'Continue with Google', ar: 'تابع مع Google'),
+  'Continuer avec Apple': (en: 'Continue with Apple', ar: 'تابع مع Apple'),
+  'ou': (en: 'or', ar: 'أو'),
+  'La connexion Google n’est pas encore configurée.': (
+    en: 'Google sign-in is not configured yet.',
+    ar: 'تسجيل الدخول عبر Google مازال ما مفعّلش.',
+  ),
+  'La connexion Apple n’est pas encore configurée.': (
+    en: 'Apple sign-in is not configured yet.',
+    ar: 'تسجيل الدخول عبر Apple مازال ما مفعّلش.',
+  ),
+  'Connexion Google annulée.': (
+    en: 'Google sign-in cancelled.',
+    ar: 'تم إلغاء الدخول عبر Google.',
+  ),
+  'Connexion Apple annulée.': (
+    en: 'Apple sign-in cancelled.',
+    ar: 'تم إلغاء الدخول عبر Apple.',
+  ),
+  'Connexion Google indisponible sur cet appareil.': (
+    en: 'Google sign-in is unavailable on this device.',
+    ar: 'الدخول عبر Google ما متوفرش فهاد الجهاز.',
+  ),
+  'Connexion Apple indisponible sur cet appareil.': (
+    en: 'Apple sign-in is unavailable on this device.',
+    ar: 'الدخول عبر Apple ما متوفرش فهاد الجهاز.',
+  ),
+  'Connexion Google impossible pour le moment.': (
+    en: 'Unable to sign in with Google right now.',
+    ar: 'ما قدرناش ندخلو عبر Google دابا.',
+  ),
+  'Connexion Apple impossible pour le moment.': (
+    en: 'Unable to sign in with Apple right now.',
+    ar: 'ما قدرناش ندخلو عبر Apple دابا.',
+  ),
+  'Connexion rapide': (en: 'Quick sign-in', ar: 'دخول سريع'),
+  'Compte vérifié avec Google': (
+    en: 'Account verified with Google',
+    ar: 'حساب متأكد عبر Google',
+  ),
+  'Compte vérifié avec Apple': (
+    en: 'Account verified with Apple',
+    ar: 'حساب متأكد عبر Apple',
+  ),
+  'Complétez uniquement les informations manquantes pour créer votre compte.': (
+    en: 'Only fill in the missing details to create your account.',
+    ar: 'كمّل غير المعلومات الناقصة باش تصاوب حسابك.',
+  ),
+  'Numéro de téléphone (facultatif)': (
+    en: 'Phone number (optional)',
+    ar: 'رقم الهاتف (اختياري)',
+  ),
+  'Requis pour votre établissement.': (
+    en: 'Required for your business.',
+    ar: 'ضروري لصالونك.',
+  ),
+  'Utilisé par les professionnels pour vous joindre.': (
+    en: 'Used by professionals to contact you.',
+    ar: 'كيستعملوه المهنيين باش يتواصلو معاك.',
+  ),
+  'Un compte non vérifié existe déjà avec cet e-mail. Connectez-vous ou terminez sa vérification.': (
+    en: 'An unverified account already uses this e-mail. Sign in or finish its verification.',
+    ar: 'كاين حساب ما متأكدش بنفس هاد الإيميل. دخل ولا كمّل التحقق ديالو.',
+  ),
+  'Session d’inscription expirée. Recommencez avec Google ou Apple.': (
+    en: 'Sign-up session expired. Start again with Google or Apple.',
+    ar: 'صلاحية جلسة التسجيل سالات. عاود بدا مع Google ولا Apple.',
+  ),
   'Afficher': (en: 'Show', ar: 'وري'),
   'Masquer': (en: 'Hide', ar: 'خبي'),
 
@@ -1143,6 +1212,14 @@ const Map<String, ({String en, String ar})> kStrings = {
   'Hydratation': (en: 'Hydration', ar: 'ترطيب'),
   'Soin anti-âge': (en: 'Anti-aging care', ar: 'عناية مضادة للشيخوخة'),
   'Nail art': (en: 'Nail art', ar: 'فن الأظافر'),
+  'Vernis': (en: 'Nail polish', ar: 'طلاء الأظافر'),
+  'Soins des mains': (en: 'Hand care', ar: 'العناية باليدين'),
+  'Dégradé': (en: 'Fade', ar: 'تدريج'),
+  'Manucure masculine': (en: 'Men’s manicure', ar: 'مانيكير الرجال'),
+  'Pour elle': (en: 'For her', ar: 'لها'),
+  'Pour lui': (en: 'For him', ar: 'له'),
+  'Beauté & soins': (en: 'Beauty & care', ar: 'جمال وعناية'),
+  'Coiffure & soins': (en: 'Hair & grooming', ar: 'تصفيف وعناية'),
   'Extensions de cils': (en: 'Lash extensions', ar: 'تركيب الرموش'),
   'Rehaussement de cils': (en: 'Lash lift', ar: 'رفع الرموش'),
   'Soin des sourcils': (en: 'Brow care', ar: 'العناية بالحواجب'),

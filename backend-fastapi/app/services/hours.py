@@ -106,11 +106,9 @@ async def owner_opening_hours(
             .order_by(OpeningHour.dayOfWeek.asc())
         )
     ).all()
-    return {
-        "timezone": salon.timezone,
-        "hours": [opening_hour_json(row) for row in hours]
-        or _default_hours_json(salon),
-    }
+    # The owner sees only what they actually saved. The 24/7 public fallback
+    # is a client-side default, not opening hours the professional chose.
+    return {"timezone": salon.timezone, "hours": [opening_hour_json(row) for row in hours]}
 
 
 async def replace_opening_hours(

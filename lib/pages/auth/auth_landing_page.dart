@@ -5,8 +5,10 @@ import 'package:video_player/video_player.dart';
 
 import '../../l10n/app_text.dart';
 import '../../models/user.dart';
+import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_logo.dart';
+import '../../widgets/service_showcase.dart';
 import 'login_page.dart';
 import 'register_page.dart';
 
@@ -221,6 +223,12 @@ class _AuthLandingPageState extends State<AuthLandingPage>
     Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
+  void _openShowcaseService(ShowcaseService service) {
+    // The showcase is a client discovery teaser: tapping a service opens the
+    // client registration flow with the current role.
+    _open(RegisterPage(initialRole: _role));
+  }
+
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
@@ -231,13 +239,14 @@ class _AuthLandingPageState extends State<AuthLandingPage>
         ? 'CLIENTS · BARBIERS, COIFFEURS, MASSAGES & SPAS'
         : 'PROFESSIONNELS · DÉVELOPPEZ VOTRE SALON';
     final wide = MediaQuery.sizeOf(context).width >= 700;
+    final compact = MediaQuery.sizeOf(context).height < 640;
 
     final loginButton = OutlinedButton(
       onPressed: () => _open(const LoginPage()),
       style: OutlinedButton.styleFrom(
         foregroundColor: Colors.white,
         side: const BorderSide(color: Colors.white54),
-        minimumSize: const Size.fromHeight(54),
+        minimumSize: Size.fromHeight(compact ? 48 : 54),
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
       ),
       child: const Text('Se connecter'),
@@ -247,7 +256,7 @@ class _AuthLandingPageState extends State<AuthLandingPage>
       style: FilledButton.styleFrom(
         backgroundColor: palette.gold,
         foregroundColor: palette.onGold,
-        minimumSize: const Size.fromHeight(54),
+        minimumSize: Size.fromHeight(compact ? 48 : 54),
         textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
       ),
       child: const Text('Créer un compte'),
@@ -281,18 +290,63 @@ class _AuthLandingPageState extends State<AuthLandingPage>
             const _ReelGradient(),
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 16, 18),
+                padding: EdgeInsets.fromLTRB(
+                  20,
+                  compact ? 8 : 12,
+                  16,
+                  compact ? 12 : 18,
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const _AnimatedLogo(),
-                        const Spacer(),
+                        const Expanded(
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              alignment: Alignment.centerLeft,
+                              child: _AnimatedLogo(),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
                         _RoleToggle(role: _role, onChanged: _switchRole),
                       ],
                     ),
-                    const Spacer(),
+                    if (isClient) ...[
+                      SizedBox(height: compact ? 10 : 14),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.topLeft,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              // Header (eyebrow + title) + gap.
+                              const chrome = 48.0;
+                              final cardHeight =
+                                  (constraints.maxHeight - chrome).clamp(
+                                    0.0,
+                                    170.0,
+                                  );
+                              if (cardHeight < 64) {
+                                return const SizedBox.shrink();
+                              }
+                              return ListenableBuilder(
+                                listenable: appState,
+                                builder: (context, _) => ServiceShowcase(
+                                  audience: appState.audience,
+                                  onAudienceChanged: appState.selectAudience,
+                                  cardHeight: cardHeight,
+                                  onServiceTap: _openShowcaseService,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+                    ] else
+                      const Spacer(),
                     Align(
                       alignment: Alignment.bottomLeft,
                       child: ConstrainedBox(
@@ -305,12 +359,12 @@ class _AuthLandingPageState extends State<AuthLandingPage>
                               eyebrow,
                               style: TextStyle(
                                 color: palette.gold,
-                                fontSize: 9.5,
+                                fontSize: compact ? 9 : 9.5,
                                 fontWeight: FontWeight.w900,
                                 letterSpacing: 1.7,
                               ),
                             ),
-                            const SizedBox(height: 10),
+                            SizedBox(height: compact ? 8 : 10),
                             AnimatedSize(
                               duration: const Duration(milliseconds: 320),
                               alignment: Alignment.topLeft,
@@ -340,22 +394,22 @@ class _AuthLandingPageState extends State<AuthLandingPage>
                                       .displayMedium
                                       ?.copyWith(
                                         color: Colors.white,
-                                        fontSize: 31,
+                                        fontSize: compact ? 25 : 31,
                                         height: 1.08,
                                       ),
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 12),
+                            SizedBox(height: compact ? 10 : 12),
                             Text(
                               slide.subtitle,
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.76),
-                                fontSize: 13,
-                                height: 1.5,
+                                fontSize: compact ? 12 : 13,
+                                height: compact ? 1.42 : 1.5,
                               ),
                             ),
-                            const SizedBox(height: 16),
+                            SizedBox(height: compact ? 12 : 16),
                             Row(
                               children: [
                                 for (var i = 0; i < slides.length; i++)
@@ -373,7 +427,7 @@ class _AuthLandingPageState extends State<AuthLandingPage>
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 20),
+                            SizedBox(height: compact ? 14 : 20),
                             if (wide)
                               Row(
                                 children: [
@@ -384,10 +438,10 @@ class _AuthLandingPageState extends State<AuthLandingPage>
                               )
                             else ...[
                               registerButton,
-                              const SizedBox(height: 9),
+                              SizedBox(height: compact ? 7 : 9),
                               loginButton,
                             ],
-                            const SizedBox(height: 10),
+                            SizedBox(height: compact ? 8 : 10),
                             Text(
                               isClient
                                   ? 'Compte client · inscription immédiate par e-mail ou téléphone.'

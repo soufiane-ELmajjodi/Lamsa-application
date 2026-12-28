@@ -326,6 +326,89 @@ class VerifyOtpIn(_Base):
         return self
 
 
+class SocialGoogleIn(_Base):
+    """ID token issued by the Google Sign-In SDK on the device."""
+
+    idToken: str
+
+    @field_validator("idToken")
+    @classmethod
+    def _id_token(cls, value: str) -> str:
+        if not 20 <= len(value) <= 8192:
+            raise ValueError("Jeton Google requis")
+        return value
+
+
+class SocialAppleIn(_Base):
+    """Identity token issued by Sign in with Apple on the device."""
+
+    identityToken: str
+    nonce: Optional[str] = None
+    fullName: Optional[str] = None
+
+    @field_validator("identityToken")
+    @classmethod
+    def _identity_token(cls, value: str) -> str:
+        if not 20 <= len(value) <= 8192:
+            raise ValueError("Jeton Apple requis")
+        return value
+
+    @field_validator("nonce")
+    @classmethod
+    def _nonce(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or value == "":
+            return None
+        if len(value) > 256:
+            raise ValueError("Nonce invalide")
+        return value
+
+    @field_validator("fullName")
+    @classmethod
+    def _full_name(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        cleaned = " ".join(value.split())
+        return cleaned[:120] or None
+
+
+class SocialCompleteIn(_Base):
+    """Only the details the provider did not supply: role and phone."""
+
+    registrationToken: str
+    role: Literal["CLIENT", "SALON_OWNER"] = "CLIENT"
+    phone: Optional[str] = None
+    businessProfile: Optional[RegisterBusinessIn] = None
+
+    @field_validator("registrationToken")
+    @classmethod
+    def _registration_token(cls, value: str) -> str:
+        if not 20 <= len(value) <= 8192:
+            raise ValueError("Jeton d’inscription requis")
+        return value
+
+    @field_validator("phone")
+    @classmethod
+    def _phone(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or value == "":
+            return None
+        normalized = normalize_moroccan_phone(value)
+        if normalized is None:
+            raise ValueError("Numéro marocain invalide (ex. 0612345678)")
+        return normalized
+
+    @model_validator(mode="after")
+    def _profile_matches_role(self) -> "SocialCompleteIn":
+        if self.role == "SALON_OWNER" and self.businessProfile is None:
+            raise ValueError("Le profil de votre établissement est requis")
+        if self.role == "SALON_OWNER" and not self.phone:
+            raise ValueError("Le téléphone de l’établissement est requis")
+        if self.role == "CLIENT" and self.businessProfile is not None:
+            raise ValueError(
+                "Un compte client ne peut pas contenir de profil professionnel"
+            )
+        return self
+
+
 class ResendOtpIn(_Base):
     identifier: str
     channel: VerificationChannel = "EMAIL"

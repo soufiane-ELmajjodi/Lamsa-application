@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import secrets
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -37,6 +38,7 @@ from ..utils import iso, unique_slug
 from . import email as email_service
 from . import otp
 from . import whatsapp as whatsapp_service
+from .oauth import SocialIdentity, issue_registration_token
 from ..verification import is_user_verified
 
 # Business slugs collected by the sign-up form → staff title on the public page.
@@ -60,7 +62,7 @@ def public_user(user: User) -> dict:
         "email": user.email,
         "phone": user.phone,
         "avatarUrl": user.avatarUrl,
-        "role": user.role.value,
+        "role": user.role.value if hasattr(user.role, "value") else str(user.role),
         "emailVerified": user.emailVerifiedAt is not None,
         "phoneVerified": user.phoneVerifiedAt is not None,
         "createdAt": iso(user.createdAt),
@@ -167,6 +169,8 @@ async def register(
     plan_code: Optional[str] = None,
     ip: Optional[str] = None,
     user_agent: Optional[str] = None,
+    avatar_url: Optional[str] = None,
+    email_preverified: bool = False,
 ) -> dict:
     email = email.strip().lower() if email else None
     discovery_email = settings.DISCOVERY_OWNER_EMAIL.strip().lower()
@@ -204,6 +208,7 @@ async def register(
         fullName=full_name,
         email=email,
         phone=phone,
+        avatarUrl=avatar_url,
         passwordHash=password_hash,
         role=role,
     )
@@ -269,7 +274,8 @@ async def register(
             )
         )
 
-    if not settings.AUTH_REQUIRE_EMAIL_VERIFICATION:
+    # Google / Apple already proved the e-mail address: skip the OTP step.
+    if email_preverified or not settings.AUTH_REQUIRE_EMAIL_VERIFICATION:
         now = datetime.now(timezone.utc)
         if channel == "PHONE":
             user.phoneVerifiedAt = now
@@ -363,6 +369,130 @@ async def login(
     refresh = await _persist_refresh_token(db, user.id, ip, user_agent)
     await db.commit()
     return _auth_result(user, refresh)
+
+
+async def _user_by_email(db: AsyncSession, email: str) -> Optional[User]:
+    return await db.scalar(select(User).where(func.lower(User.email) == email))
+
+
+def _social_display_name(identity: SocialIdentity) -> str:
+    name = (identity.name or "").strip()
+    if len(name) >= 2:
+        return name[:120]
+    local = identity.email.split("@")[0].strip()
+    return (local or "Membre Lamsa")[:120]
+
+
+async def _social_session_for_user(
+    db: AsyncSession,
+    user: User,
+    identity: SocialIdentity,
+    ip: Optional[str],
+    user_agent: Optional[str],
+) -> dict:
+    if not user.isActive:
+        raise unauthorized("Ce compte est désactivé.")
+    if user.emailVerifiedAt is None:
+        raise conflict(
+            "Un compte non vérifié existe déjà avec cet e-mail. "
+            "Connectez-vous ou terminez sa vérification."
+        )
+    if not user.avatarUrl and identity.avatar_url:
+        user.avatarUrl = identity.avatar_url
+    refresh = await _persist_refresh_token(db, user.id, ip, user_agent)
+    await db.commit()
+    await db.refresh(user)
+    return _auth_result(user, refresh)
+
+
+async def social_existing_account(
+    db: AsyncSession,
+    identity: SocialIdentity,
+    ip: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> Optional[dict]:
+    """Returns a session for an existing account matched by verified e-mail.
+
+    Accounts are matched by e-mail only (never by phone, which the provider
+    does not verify). An existing account whose e-mail was never verified is
+    never silently linked or promoted: that would hand its password to the
+    social sign-in. Returns None when no account uses this e-mail yet.
+    """
+    email = identity.email.strip().lower()
+    user = await _user_by_email(db, email)
+    if user is None:
+        return None
+    return await _social_session_for_user(db, user, identity, ip, user_agent)
+
+
+async def social_start(
+    db: AsyncSession,
+    identity: SocialIdentity,
+    ip: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> dict:
+    """Signs in an existing account, or asks only for the missing profile.
+
+    A new identity gets a short-lived registration token carrying the
+    provider-verified e-mail/name; no account exists until the completion step.
+    """
+    session = await social_existing_account(
+        db, identity, ip=ip, user_agent=user_agent
+    )
+    if session is not None:
+        return session
+    email = identity.email.strip().lower()
+    return {
+        "registrationRequired": True,
+        "registrationToken": issue_registration_token(identity),
+        "profile": {
+            "provider": identity.provider,
+            "email": email,
+            "fullName": _social_display_name(identity),
+            "avatarUrl": identity.avatar_url,
+        },
+    }
+
+
+async def social_complete(
+    db: AsyncSession,
+    identity: SocialIdentity,
+    *,
+    role: str,
+    phone: Optional[str] = None,
+    business_profile: Optional[dict] = None,
+    ip: Optional[str] = None,
+    user_agent: Optional[str] = None,
+) -> dict:
+    """Creates the account after the provider-verified completion step.
+
+    Reuses the classic registration rules (reserved e-mails, duplicate e-mail
+    and phone checks, salon creation) but skips the OTP because the provider
+    already verified the address, and returns the normal Lamsa session.
+    """
+    email = identity.email.strip().lower()
+    existing = await _user_by_email(db, email)
+    if existing is not None:
+        # Double submission / concurrent request: sign in the account instead
+        # of creating a duplicate.
+        return await _social_session_for_user(
+            db, existing, identity, ip, user_agent
+        )
+    return await register(
+        db,
+        full_name=_social_display_name(identity),
+        email=email,
+        password=secrets.token_urlsafe(24),
+        phone=phone,
+        role=role,
+        channel="EMAIL",
+        business_profile=business_profile,
+        plan_code=None,
+        ip=ip,
+        user_agent=user_agent,
+        avatar_url=identity.avatar_url,
+        email_preverified=True,
+    )
 
 
 async def refresh_session(

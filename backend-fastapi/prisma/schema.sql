@@ -193,7 +193,7 @@ CREATE TABLE public."Favorite" (
 --
 
 CREATE TABLE public."OpeningHour" (
-    id text NOT NULL,
+    id text NOT NULL,   
     "salonId" text NOT NULL,
     "dayOfWeek" integer NOT NULL,
     "isClosed" boolean DEFAULT false NOT NULL,
