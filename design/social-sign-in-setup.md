@@ -54,6 +54,32 @@ existant restent inchangés.
 Bundle / package actuels : iOS `com.example.flutterApplication1`
 (`PRODUCT_BUNDLE_IDENTIFIER`), Android `com.example.flutter_application_1`.
 
+## Configuration en une commande
+
+Une fois les identifiants obtenus (§1 et §2), le script les applique partout
+(`backend-fastapi/.env`, `ios/Flutter/OAuth.xcconfig`, `social_auth_config.json`) :
+
+```bash
+scripts/configure_social_auth.sh \
+  --google-ios 1234-abc.apps.googleusercontent.com \
+  --google-server 5678-xyz.apps.googleusercontent.com \
+  [--google-android 9012-def.apps.googleusercontent.com] \
+  [--apple-service-id com.example.lamsa.service \
+   --apple-redirect-uri https://api.example.com/auth/apple/callback] \
+  [--disable-apple]
+```
+
+- L'ID inversé (`com.googleusercontent.apps.…`) est calculé automatiquement.
+- `social_auth_config.json` est ignoré par git ; il regroupe les `--dart-define`.
+- Relancer ensuite le backend FastAPI puis l'app :
+
+```bash
+flutter run --dart-define-from-file=social_auth_config.json
+```
+
+Sans le script, les commandes manuelles équivalentes restent valables
+(`--dart-define=…`, voir ci-dessous).
+
 ## 1. Google Cloud Console
 
 Créer un projet OAuth (écran de consentement) puis les identifiants clients :
@@ -70,9 +96,12 @@ vérification des jetons Apple).
 App Flutter :
 
 ```bash
+flutter run --dart-define-from-file=social_auth_config.json
+# ou sans le script :
 flutter run \
   --dart-define=GOOGLE_IOS_CLIENT_ID=IOS_ID.apps.googleusercontent.com \
-  --dart-define=GOOGLE_SERVER_CLIENT_ID=SERVER_ID.apps.googleusercontent.com
+  --dart-define=GOOGLE_SERVER_CLIENT_ID=SERVER_ID.apps.googleusercontent.com \
+  --dart-define=APPLE_SIGN_IN_ENABLED=true
 ```
 
 ## 2. iOS (déjà câblé côté projet)
@@ -107,6 +136,8 @@ flutter run \
   --dart-define=APPLE_SIGN_IN_ENABLED=true \
   --dart-define=APPLE_WEB_CLIENT_ID=com.example.lamsa.service \
   --dart-define=APPLE_WEB_REDIRECT_URI=https://api.example.com/auth/apple/callback
+# ou, après le script :
+flutter run --dart-define-from-file=social_auth_config.json
 ```
 
 ## Vérifications

@@ -54,3 +54,6 @@ __pycache__/
 # Local secrets — never commit
 .env
 backend-fastapi/.env
+
+# Identifiants OAuth locaux générés par scripts/configure_social_auth.sh
+social_auth_config.json
