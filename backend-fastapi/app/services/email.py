@@ -78,6 +78,16 @@ def otp_email_text(code: str, purpose: str, expires_minutes: int) -> str:
     )
 
 
+async def _post_email(
+    url: str,
+    payload: dict,
+    headers: dict,
+    transport: Optional[httpx.AsyncBaseTransport] = None,
+) -> httpx.Response:
+    async with httpx.AsyncClient(timeout=_TIMEOUT, transport=transport) as client:
+        return await client.post(url, json=payload, headers=headers)
+
+
 async def send_email(
     to_email: str,
     subject: str,
@@ -104,8 +114,7 @@ async def send_email(
     }
     url = settings.RESEND_API_BASE_URL.rstrip("/") + "/emails"
     try:
-        async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
-            response = await client.post(url, json=payload, headers=headers)
+        response = await _post_email(url, payload, headers)
     except httpx.HTTPError as exc:
         logger.warning("Resend unreachable: %s", exc)
         raise upstream_error("Le service d’e-mails est injoignable.") from exc

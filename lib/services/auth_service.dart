@@ -50,7 +50,7 @@ class PendingVerification {
     this.channel = VerificationChannel.email,
     this.identifier = '',
     this.resendAfterSeconds = 60,
-    this.expiresInMinutes = 10,
+    this.expiresInMinutes = 5,
     this.verifiedUser,
   });
 
@@ -156,12 +156,14 @@ class EmailNotVerifiedException extends AuthException {
     this.channel = VerificationChannel.email,
     this.identifier = '',
     this.resendAfterSeconds,
+    this.expiresInMinutes = 5,
   });
 
   final String email;
   final VerificationChannel channel;
   final String identifier;
   final int? resendAfterSeconds;
+  final int expiresInMinutes;
 
   String get destination => identifier.isNotEmpty ? identifier : email;
 }

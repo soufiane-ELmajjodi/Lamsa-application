@@ -1140,6 +1140,47 @@ const Map<String, ({String en, String ar})> kStrings = {
     en: 'Sign-up session expired. Start again with Google or Apple.',
     ar: 'صلاحية جلسة التسجيل سالات. عاود بدا مع Google ولا Apple.',
   ),
+  'Vérifiez votre e-mail': (
+    en: 'Verify your e-mail',
+    ar: 'تأكد من الإيميل ديالك',
+  ),
+  'Vérifiez votre WhatsApp': (
+    en: 'Verify your WhatsApp',
+    ar: 'تأكد من رقم واتساب ديالك',
+  ),
+  'Code WhatsApp': (en: 'WhatsApp code', ar: 'رمز واتساب'),
+  'Vous recevrez votre code de vérification sur WhatsApp.': (
+    en: 'You will receive your verification code on WhatsApp.',
+    ar: 'غادي توصلك كود التحقق عبر واتساب.',
+  ),
+  'Vérifier mon numéro': (en: 'Verify my number', ar: 'تأكيد الرقم ديالي'),
+  'Vérifier mon e-mail': (en: 'Verify my e-mail', ar: 'تأكيد الإيميل ديالي'),
+  'Saisissez le code à 6 chiffres.': (
+    en: 'Enter the 6-digit code.',
+    ar: 'دخل الكود ديال 6 أرقام.',
+  ),
+  'Un nouveau code vous a été envoyé.': (
+    en: 'A new code has been sent.',
+    ar: 'تصيفط ليك كود جديد.',
+  ),
+  'Numéro vérifié.': (en: 'Number verified.', ar: 'تم تأكيد الرقم.'),
+  'Adresse e-mail vérifiée.': (
+    en: 'E-mail address verified.',
+    ar: 'تم تأكيد الإيميل.',
+  ),
+  'Code expiré. Renvoyez un code.': (
+    en: 'Code expired. Resend a code.',
+    ar: 'صلاحية الكود سالات. عاود طلب كود.',
+  ),
+  'Renvoyer le code': (en: 'Resend code', ar: 'عاود صيفط الكود'),
+  'Vérification impossible pour le moment.': (
+    en: 'Unable to verify right now.',
+    ar: 'ما قدرناش نتأكدو دابا.',
+  ),
+  'Impossible de renvoyer le code pour le moment.': (
+    en: 'Unable to resend the code right now.',
+    ar: 'ما قدرناش نعاودو نصيفطو الكود دابا.',
+  ),
   'Afficher': (en: 'Show', ar: 'وري'),
   'Masquer': (en: 'Hide', ar: 'خبي'),
 

@@ -233,6 +233,7 @@ class _RegisterPageState extends State<RegisterPage> {
             identifier: pending.destination,
             channel: pending.channel,
             initialResendSeconds: pending.resendAfterSeconds,
+            expiresInMinutes: pending.expiresInMinutes,
           ),
         ),
       );
@@ -747,9 +748,9 @@ class _RegisterPageState extends State<RegisterPage> {
             const SizedBox(width: 10),
             Expanded(
               child: _ChannelCard(
-                icon: Icons.chat_bubble_outline_rounded,
-                title: 'Téléphone',
-                subtitle: 'Compte téléphone',
+                icon: Icons.chat_rounded,
+                title: 'WhatsApp',
+                subtitle: 'Code WhatsApp',
                 selected: _channel == VerificationChannel.phone,
                 onTap: () => setState(() {
                   _channel = VerificationChannel.phone;
@@ -762,7 +763,7 @@ class _RegisterPageState extends State<RegisterPage> {
         const SizedBox(height: 6),
         Text(
           _channel == VerificationChannel.phone
-              ? 'Vous vous connecterez avec votre numéro de téléphone.'
+              ? 'Vous recevrez votre code de vérification sur WhatsApp.'
               : 'Vous vous connecterez avec votre adresse e-mail.',
           style: TextStyle(color: palette.muted, fontSize: 11),
         ),

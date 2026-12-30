@@ -9,8 +9,54 @@ import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
 import 'auth_scaffold.dart';
 
-/// Six-digit code sent by e-mail after sign-up or when an unverified account
-/// tries to log in. The app stays locked until this succeeds.
+/// Masks an e-mail address so the verification screen never shows it in full:
+/// `salma@example.ma` → `s•••a@e•••.ma`.
+String maskEmail(String email) {
+  final value = email.trim();
+  final at = value.indexOf('@');
+  if (at <= 0 || at == value.length - 1) return '•••';
+  final local = value.substring(0, at);
+  final domain = value.substring(at + 1);
+  final maskedLocal = local.length <= 2
+      ? '${local[0]}•••'
+      : '${local[0]}•••${local[local.length - 1]}';
+  final dot = domain.lastIndexOf('.');
+  final String maskedDomain;
+  if (dot > 0) {
+    final tld = domain.substring(dot);
+    maskedDomain = '${domain[0]}•••$tld';
+  } else {
+    maskedDomain = '${domain[0]}•••';
+  }
+  return '$maskedLocal@$maskedDomain';
+}
+
+/// Masks a phone number: `+212612345678` → `+212 ••• ••• 78`.
+String maskPhone(String phone) {
+  final cleaned = phone.replaceAll(RegExp(r'[^\d+]'), '');
+  final hasPlus = cleaned.startsWith('+');
+  final digits = hasPlus ? cleaned.substring(1) : cleaned;
+  if (digits.length <= 4) return '••••';
+  final prefixLength = hasPlus ? 3 : 2;
+  final head = digits.substring(
+    0,
+    digits.length > prefixLength ? prefixLength : digits.length,
+  );
+  final tail = digits.substring(digits.length - 2);
+  return '${hasPlus ? '+' : ''}$head ••• ••• $tail';
+}
+
+/// `mm:ss` countdown used for the code validity.
+String formatOtpCountdown(int seconds) {
+  final safe = seconds < 0 ? 0 : seconds;
+  final minutes = (safe ~/ 60).toString().padLeft(2, '0');
+  final secs = (safe % 60).toString().padLeft(2, '0');
+  return '$minutes:$secs';
+}
+
+/// Six-digit code sent by e-mail (Resend) or WhatsApp (Meta Cloud API) after
+/// sign-up or when an unverified account tries to log in. The app stays
+/// locked until this succeeds, then returns to the signed-in home.
 class VerifyEmailPage extends StatefulWidget {
   const VerifyEmailPage({
     super.key,
@@ -18,12 +64,14 @@ class VerifyEmailPage extends StatefulWidget {
     this.identifier,
     this.channel = VerificationChannel.email,
     this.initialResendSeconds = 60,
+    this.expiresInMinutes = 5,
   });
 
   final String email;
   final String? identifier;
   final VerificationChannel channel;
   final int initialResendSeconds;
+  final int expiresInMinutes;
 
   @override
   State<VerifyEmailPage> createState() => _VerifyEmailPageState();
@@ -38,15 +86,19 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
 
   bool get _isPhone => widget.channel == VerificationChannel.phone;
 
+  int get _expiresTotal => widget.expiresInMinutes.clamp(1, 60) * 60;
+
   Timer? _timer;
   late int _secondsLeft;
+  late int _expiresLeft;
   bool _verifying = false;
   bool _resending = false;
 
   @override
   void initState() {
     super.initState();
-    _secondsLeft = widget.initialResendSeconds.clamp(0, 600);
+    _secondsLeft = widget.initialResendSeconds.clamp(0, 900);
+    _expiresLeft = _expiresTotal;
     _startTimer();
   }
 
@@ -59,15 +111,17 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
 
   void _startTimer() {
     _timer?.cancel();
-    if (_secondsLeft <= 0) return;
+    if (_secondsLeft <= 0 && _expiresLeft <= 0) return;
     _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
       if (!mounted) return;
-      if (_secondsLeft <= 1) {
+      if (_secondsLeft <= 0 && _expiresLeft <= 0) {
         timer.cancel();
-        setState(() => _secondsLeft = 0);
-      } else {
-        setState(() => _secondsLeft--);
+        return;
       }
+      setState(() {
+        if (_secondsLeft > 0) _secondsLeft--;
+        if (_expiresLeft > 0) _expiresLeft--;
+      });
     });
   }
 
@@ -94,6 +148,7 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
             ),
           ),
         );
+      // AuthGate now renders the signed-in home underneath.
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on AuthException catch (error) {
       _show(error.message);
@@ -112,7 +167,11 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
           ? await appState.resendPhoneVerification(_identifier)
           : await appState.resendVerification(_identifier);
       if (!mounted) return;
-      setState(() => _secondsLeft = seconds.clamp(0, 600));
+      setState(() {
+        _secondsLeft = seconds.clamp(0, 900);
+        // A fresh code gets a fresh expiry countdown.
+        _expiresLeft = _expiresTotal;
+      });
       _startTimer();
       _show('Un nouveau code vous a été envoyé.');
     } on AuthException catch (error) {
@@ -134,12 +193,14 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
   @override
   Widget build(BuildContext context) {
     final palette = AppPalette.of(context);
+    final masked = _isPhone ? maskPhone(_identifier) : maskEmail(_identifier);
+    final expires = widget.expiresInMinutes.clamp(1, 60);
     return AuthScaffold(
-      title: _isPhone ? 'Vérifiez votre téléphone' : 'Vérifiez votre e-mail',
+      title: _isPhone ? 'Vérifiez votre WhatsApp' : 'Vérifiez votre e-mail',
       subtitle: _isPhone
           ? 'Nous avons envoyé un code à 6 chiffres via WhatsApp au '
-                '$_identifier. Saisissez-le pour activer votre compte.'
-          : 'Nous avons envoyé un code à 6 chiffres à $_identifier. '
+                '$masked. Saisissez-le pour activer votre compte.'
+          : 'Nous avons envoyé un code à 6 chiffres à $masked. '
                 'Saisissez-le pour activer votre compte.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -170,11 +231,34 @@ class _VerifyEmailPageState extends State<VerifyEmailPage> {
           const SizedBox(height: 8),
           Text(
             _isPhone
-                ? 'Le code expire dans quelques minutes. Vérifiez WhatsApp.'
-                : 'Le code expire dans quelques minutes. Pensez à vérifier '
+                ? 'Le code expire dans $expires minutes. Vérifiez WhatsApp.'
+                : 'Le code expire dans $expires minutes. Pensez à vérifier '
                       'vos courriers indésirables.',
             textAlign: TextAlign.center,
             style: TextStyle(color: palette.muted, fontSize: 11.5, height: 1.4),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            key: const ValueKey('otp-expiry-countdown'),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              color: _expiresLeft > 0
+                  ? palette.surfaceAlt.withValues(alpha: 0.7)
+                  : palette.danger.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              _expiresLeft > 0
+                  ? 'Code valide encore ${formatOtpCountdown(_expiresLeft)}'
+                  : 'Code expiré. Renvoyez un code.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: _expiresLeft > 0 ? palette.inkSoft : palette.danger,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
           ),
           const SizedBox(height: 22),
           FilledButton(

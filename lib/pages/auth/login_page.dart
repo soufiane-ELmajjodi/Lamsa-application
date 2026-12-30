@@ -51,6 +51,7 @@ class _LoginPageState extends State<LoginPage> {
             identifier: error.destination,
             channel: error.channel,
             initialResendSeconds: error.resendAfterSeconds ?? 60,
+            expiresInMinutes: error.expiresInMinutes,
           ),
         ),
       );

@@ -40,8 +40,18 @@ class Settings(BaseSettings):
     RESEND_API_KEY: str = ""
     RESEND_API_BASE_URL: str = "https://api.resend.com"
     SMS_PROVIDER_API_KEY: str = ""
-    # WhatsApp OTP delivery (Twilio). A Meta-approved authentication template
-    # is required for business-initiated messages; set its ContentSid here.
+    # WhatsApp OTP delivery — official Meta WhatsApp Cloud API (preferred when
+    # configured). Business-initiated messages must use a Meta-approved
+    # template ({{1}} = code): set WHATSAPP_CLOUD_TEMPLATE_NAME. Without it a
+    # plain text message is sent (only valid in an open 24-hour window).
+    WHATSAPP_CLOUD_ACCESS_TOKEN: str = ""
+    WHATSAPP_CLOUD_PHONE_NUMBER_ID: str = ""
+    WHATSAPP_CLOUD_TEMPLATE_NAME: str = ""
+    WHATSAPP_CLOUD_TEMPLATE_LANGUAGE: str = "fr"
+    WHATSAPP_CLOUD_API_VERSION: str = "v23.0"
+    WHATSAPP_CLOUD_API_BASE_URL: str = "https://graph.facebook.com"
+
+    # Legacy Twilio WhatsApp fallback (used only when Cloud API is not set).
     TWILIO_ACCOUNT_SID: str = ""
     TWILIO_AUTH_TOKEN: str = ""
     TWILIO_WHATSAPP_FROM: str = ""
@@ -50,9 +60,9 @@ class Settings(BaseSettings):
     SEED_ADMIN_EMAIL: str = ""
     SEED_ADMIN_PASSWORD: str = ""
 
-    # Email verification / password-reset one-time codes.
+    # Email / WhatsApp verification and password-reset one-time codes.
     AUTH_REQUIRE_EMAIL_VERIFICATION: bool = True
-    AUTH_OTP_TTL_MINUTES: int = 10
+    AUTH_OTP_TTL_MINUTES: int = 5
     AUTH_OTP_MAX_ATTEMPTS: int = 5
     AUTH_OTP_RESEND_SECONDS: int = 60
     # Development only: log OTP codes when e-mail/WhatsApp providers are absent.

@@ -32,6 +32,7 @@ class ApiAuthService implements AuthService {
           channel: VerificationChannel.fromApi(details['channel']),
           identifier: details['identifier'] as String? ?? email.trim(),
           resendAfterSeconds: (details['resendAfterSeconds'] as num?)?.toInt(),
+          expiresInMinutes: (details['expiresInMinutes'] as num?)?.toInt() ?? 5,
         );
       }
       throw AuthException(error.message);
@@ -202,7 +203,7 @@ class ApiAuthService implements AuthService {
             data['identifier'] as String? ??
             (channel == VerificationChannel.phone ? phone ?? '' : email.trim()),
         resendAfterSeconds: (data['resendAfterSeconds'] as num?)?.toInt() ?? 60,
-        expiresInMinutes: (data['expiresInMinutes'] as num?)?.toInt() ?? 10,
+        expiresInMinutes: (data['expiresInMinutes'] as num?)?.toInt() ?? 5,
       );
     } on ApiException catch (error) {
       throw AuthException(error.message);

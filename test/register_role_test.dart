@@ -269,9 +269,7 @@ void main() {
     expect(find.text('Nom complet'), findsNothing);
   });
 
-  testWidgets('sign-up offers e-mail and phone identifiers', (
-    tester,
-  ) async {
+  testWidgets('sign-up offers e-mail and WhatsApp identifiers', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
         locale: Locale('fr'),
@@ -287,11 +285,12 @@ void main() {
       find.widgetWithText(TextFormField, 'Adresse e-mail'),
       findsOneWidget,
     );
-    expect(find.text('Téléphone'), findsOneWidget);
+    expect(find.text('WhatsApp'), findsOneWidget);
+    expect(find.text('Code WhatsApp'), findsOneWidget);
 
-    await tester.ensureVisible(find.text('Téléphone'));
+    await tester.ensureVisible(find.text('WhatsApp'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Téléphone'));
+    await tester.tap(find.text('WhatsApp'));
     await tester.pumpAndSettle();
 
     expect(
@@ -299,6 +298,10 @@ void main() {
       findsOneWidget,
     );
     expect(find.widgetWithText(TextFormField, 'Adresse e-mail'), findsNothing);
+    expect(
+      find.text('Vous recevrez votre code de vérification sur WhatsApp.'),
+      findsOneWidget,
+    );
 
     await tester.ensureVisible(find.text('E-mail'));
     await tester.pumpAndSettle();
