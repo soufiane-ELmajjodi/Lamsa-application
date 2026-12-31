@@ -12,22 +12,16 @@ import '../services/api_salon_repository.dart';
 import '../services/auth_service.dart';
 import '../services/location_service.dart';
 import '../services/salon_repository.dart';
-import '../services/social_auth_service.dart';
 import '../theme/app_theme.dart' show AppGenderTheme;
 import '../theme/theme_controller.dart';
 
 class AppState extends ChangeNotifier {
-  AppState({
-    AuthService? auth,
-    SalonRepository? repository,
-    SocialAuthService? socialAuth,
-  }) : _auth = auth ?? ApiAuthService(),
-       _repository = repository ?? ApiSalonRepository(),
-       _socialAuth = socialAuth ?? NativeSocialAuthService();
+  AppState({AuthService? auth, SalonRepository? repository})
+    : _auth = auth ?? ApiAuthService(),
+      _repository = repository ?? ApiSalonRepository();
 
   final AuthService _auth;
   final SalonRepository _repository;
-  final SocialAuthService _socialAuth;
 
   User? _user;
   String? _selectedCity;
@@ -319,59 +313,6 @@ class AppState extends ChangeNotifier {
     _bookings.clear();
     _togglingFavorites.clear();
     notifyListeners();
-    await loadBookings();
-    await loadFavorites();
-  }
-
-  /// Signs in with the native Google sheet. Existing verified accounts get a
-  /// session immediately; new identities get back the profile fields to ask.
-  Future<SocialAuthResult> signInWithGoogle() async {
-    final credential = await _socialAuth.authenticate(SocialProvider.google);
-    final result = await _auth.signInWithGoogle(idToken: credential.idToken);
-    if (result is SocialSignedIn) await _completeSocialSignIn(result.user);
-    return result;
-  }
-
-  /// Signs in with the native Apple sheet (same contract as Google).
-  Future<SocialAuthResult> signInWithApple() async {
-    final credential = await _socialAuth.authenticate(SocialProvider.apple);
-    final result = await _auth.signInWithApple(
-      identityToken: credential.idToken,
-      nonce: credential.nonce,
-      fullName: credential.fullName,
-    );
-    if (result is SocialSignedIn) await _completeSocialSignIn(result.user);
-    return result;
-  }
-
-  /// Creates the account of a provider-verified identity with the missing
-  /// details (role, phone and, for professionals, the business profile).
-  Future<User> completeSocialRegistration({
-    required SocialRegistrationRequired pending,
-    required UserRole role,
-    String? phone,
-    ProfessionalRegistration? professionalRegistration,
-  }) async {
-    final user = await _auth.completeSocialRegistration(
-      registrationToken: pending.registrationToken,
-      role: role,
-      phone: phone,
-      professionalRegistration: professionalRegistration,
-    );
-    await _completeSocialSignIn(user);
-    return user;
-  }
-
-  Future<void> _completeSocialSignIn(User user) async {
-    _sessionEpoch++;
-    _user = user;
-    _detailedSalons.clear();
-    _favoriteIds.clear();
-    _favorites.clear();
-    _bookings.clear();
-    _togglingFavorites.clear();
-    notifyListeners();
-    await bootstrap();
     await loadBookings();
     await loadFavorites();
   }

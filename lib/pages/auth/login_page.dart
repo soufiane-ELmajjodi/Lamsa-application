@@ -3,10 +3,8 @@ import 'package:flutter/material.dart' hide Text;
 import '../../l10n/app_text.dart';
 
 import '../../services/auth_service.dart';
-import '../../services/social_auth_service.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/social_auth_buttons.dart';
 import 'auth_scaffold.dart';
 import 'forgot_password_page.dart';
 import 'register_page.dart';
@@ -26,7 +24,6 @@ class _LoginPageState extends State<LoginPage> {
 
   bool _obscure = true;
   bool _loading = false;
-  SocialProvider? _socialBusy;
 
   @override
   void dispose() {
@@ -64,40 +61,6 @@ class _LoginPageState extends State<LoginPage> {
     }
   }
 
-  Future<void> _socialSignIn(SocialProvider provider) async {
-    if (_socialBusy != null || _loading) return;
-    setState(() => _socialBusy = provider);
-    try {
-      final result = provider == SocialProvider.google
-          ? await appState.signInWithGoogle()
-          : await appState.signInWithApple();
-      if (!mounted) return;
-      switch (result) {
-        case SocialSignedIn():
-          // Existing verified account: the session is live.
-          Navigator.of(context).pop(true);
-        case SocialRegistrationRequired():
-          // New identity: only the missing details are asked before the
-          // account is created (role, phone / business profile).
-          await Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => RegisterPage(socialPending: result),
-            ),
-          );
-          if (!mounted) return;
-          if (appState.user != null) Navigator.of(context).pop(true);
-      }
-    } on SocialAuthException catch (error) {
-      _showError(error.message);
-    } on AuthException catch (error) {
-      _showError(error.message);
-    } catch (_) {
-      _showError('Connexion impossible pour le moment.');
-    } finally {
-      if (mounted) setState(() => _socialBusy = null);
-    }
-  }
-
   Future<void> _openRegister() async {
     final ok = await Navigator.of(context)
         .push<bool>(MaterialPageRoute(builder: (_) => const RegisterPage()));
@@ -122,14 +85,6 @@ class _LoginPageState extends State<LoginPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            SocialAuthSection(
-              title: 'Connexion rapide',
-              busy: _socialBusy,
-              onPressed: (_socialBusy != null || _loading)
-                  ? null
-                  : _socialSignIn,
-            ),
-            const SizedBox(height: 18),
             TextFormField(
               controller: _email,
               keyboardType: TextInputType.emailAddress,
@@ -173,7 +128,7 @@ class _LoginPageState extends State<LoginPage> {
             ),
             const SizedBox(height: 8),
             FilledButton(
-              onPressed: (_loading || _socialBusy != null) ? null : _submit,
+              onPressed: _loading ? null : _submit,
               child: _loading
                   ? const SizedBox(
                       width: 22,

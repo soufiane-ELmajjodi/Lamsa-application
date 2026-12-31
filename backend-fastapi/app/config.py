@@ -68,11 +68,6 @@ class Settings(BaseSettings):
     # Development only: log OTP codes when e-mail/WhatsApp providers are absent.
     AUTH_OTP_DEV_LOG_CODES: bool = False
 
-    # Google / Apple sign-in ("Continuer avec Google / Apple"). Comma-separated
-    # OAuth client IDs accepted as the token audience. Leave empty to disable
-    # the matching endpoint with a clear NOT_CONFIGURED error.
-    GOOGLE_OAUTH_CLIENT_IDS: str = ""
-    APPLE_OAUTH_CLIENT_IDS: str = ""
 
     # Seed/demo accounts are kept in the database (never deleted) but must not
     # surface in public listings. This reserved domain identifies them.
@@ -119,22 +114,6 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
-
-    @property
-    def google_oauth_client_ids(self) -> list[str]:
-        return [
-            item.strip()
-            for item in self.GOOGLE_OAUTH_CLIENT_IDS.split(",")
-            if item.strip()
-        ]
-
-    @property
-    def apple_oauth_client_ids(self) -> list[str]:
-        return [
-            item.strip()
-            for item in self.APPLE_OAUTH_CLIENT_IDS.split(",")
-            if item.strip()
-        ]
 
     @property
     def async_database_url(self) -> str:

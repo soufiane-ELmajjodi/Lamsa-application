@@ -6,27 +6,20 @@ import '../../l10n/app_text.dart';
 import '../../models/professional_registration.dart';
 import '../../models/user.dart';
 import '../../services/auth_service.dart';
-import '../../services/social_auth_service.dart';
 import '../../state/app_state.dart';
 import '../coiffeur_page.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/city_picker.dart';
-import '../../widgets/social_auth_buttons.dart';
 import '../owner_location_page.dart';
 import 'auth_scaffold.dart';
 import 'verify_email_page.dart';
 
 class RegisterPage extends StatefulWidget {
-  const RegisterPage({super.key, this.initialRole, this.socialPending});
+  const RegisterPage({super.key, this.initialRole});
 
   /// When set, the role picker is skipped and the matching form is shown
   /// directly (separate client / professional registration flows).
   final UserRole? initialRole;
-
-  /// Provider-verified identity (Google / Apple) that still needs its missing
-  /// details before the account is created. Only role, phone and — for
-  /// professionals — the business profile are asked.
-  final SocialRegistrationRequired? socialPending;
 
   @override
   State<RegisterPage> createState() => _RegisterPageState();
@@ -52,8 +45,6 @@ class _RegisterPageState extends State<RegisterPage> {
   int _step = 0;
   bool _obscure = true;
   bool _loading = false;
-  SocialProvider? _socialBusy;
-  SocialRegistrationRequired? _socialPending;
   VerificationChannel _channel = VerificationChannel.email;
   String? _selectionError;
 
@@ -62,7 +53,6 @@ class _RegisterPageState extends State<RegisterPage> {
   @override
   void initState() {
     super.initState();
-    _socialPending = widget.socialPending;
     final initial = widget.initialRole;
     if (initial != null) {
       _role = initial;
@@ -194,20 +184,6 @@ class _RegisterPageState extends State<RegisterPage> {
     }
     setState(() => _loading = true);
     try {
-      final social = _socialPending;
-      if (social != null) {
-        final user = await appState.completeSocialRegistration(
-          pending: social,
-          role: _role!,
-          phone: _phone.text.trim().isEmpty ? null : _phone.text.trim(),
-          professionalRegistration: _isProvider
-              ? _professionalRegistration()
-              : null,
-        );
-        if (!mounted) return;
-        _finishSignedIn(user);
-        return;
-      }
       final phoneChannel = _channel == VerificationChannel.phone;
       final pending = await appState.signUp(
         _name.text.trim(),
@@ -243,37 +219,6 @@ class _RegisterPageState extends State<RegisterPage> {
       _showError('Inscription impossible pour le moment.');
     } finally {
       if (mounted) setState(() => _loading = false);
-    }
-  }
-
-  Future<void> _socialSignUp(SocialProvider provider) async {
-    if (_socialBusy != null || _loading) return;
-    setState(() => _socialBusy = provider);
-    try {
-      final result = provider == SocialProvider.google
-          ? await appState.signInWithGoogle()
-          : await appState.signInWithApple();
-      if (!mounted) return;
-      switch (result) {
-        case SocialSignedIn(:final user):
-          // Existing verified account: the session is already live.
-          _finishSignedIn(user);
-        case SocialRegistrationRequired():
-          // New identity: keep the chosen role/steps and only ask for what
-          // the provider did not supply (phone, business profile).
-          setState(() {
-            _socialPending = result;
-            _selectionError = null;
-          });
-      }
-    } on SocialAuthException catch (error) {
-      _showError(error.message);
-    } on AuthException catch (error) {
-      _showError(error.message);
-    } catch (_) {
-      _showError('Inscription impossible pour le moment.');
-    } finally {
-      if (mounted) setState(() => _socialBusy = null);
     }
   }
 
@@ -316,27 +261,7 @@ class _RegisterPageState extends State<RegisterPage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _RegistrationProgress(step: progressStep, total: progressTotal),
-          const SizedBox(height: 20),
-          if (_socialPending case final pending?) ...[
-            _VerifiedSocialIdentity(pending: pending),
-            const SizedBox(height: 8),
-            Text(
-              'Complétez uniquement les informations manquantes pour créer votre compte.',
-              style: TextStyle(
-                color: palette.muted,
-                fontSize: 11.5,
-                height: 1.35,
-              ),
-            ),
-          ] else
-            SocialAuthSection(
-              title: 'Inscription rapide',
-              busy: _socialBusy,
-              onPressed: (_socialBusy != null || _loading)
-                  ? null
-                  : _socialSignUp,
-            ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 24),
           AnimatedSwitcher(
             duration: const Duration(milliseconds: 260),
             switchInCurve: Curves.easeOutCubic,
@@ -461,83 +386,62 @@ class _RegisterPageState extends State<RegisterPage> {
             style: TextStyle(color: palette.muted, fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 20),
-          if (_socialPending == null) ...[
-            _verificationMethod(palette),
-            const SizedBox(height: 16),
+          _verificationMethod(palette),
+          const SizedBox(height: 16),
+          _textField(
+            controller: _name,
+            label: 'Nom complet',
+            icon: Icons.person_outline_rounded,
+            capitalization: TextCapitalization.words,
+            validator: (value) => (value == null || value.trim().length < 2)
+                ? context.tr('Nom complet requis')
+                : null,
+          ),
+          const SizedBox(height: 13),
+          if (_channel == VerificationChannel.email) ...[
             _textField(
-              controller: _name,
-              label: 'Nom complet',
-              icon: Icons.person_outline_rounded,
-              capitalization: TextCapitalization.words,
-              validator: (value) => (value == null || value.trim().length < 2)
-                  ? context.tr('Nom complet requis')
-                  : null,
+              controller: _email,
+              label: 'Adresse e-mail',
+              icon: Icons.mail_outline_rounded,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              validator: _validateEmail,
             ),
             const SizedBox(height: 13),
-            if (_channel == VerificationChannel.email) ...[
-              _textField(
-                controller: _email,
-                label: 'Adresse e-mail',
-                icon: Icons.mail_outline_rounded,
-                keyboardType: TextInputType.emailAddress,
-                autocorrect: false,
-                validator: _validateEmail,
-              ),
-              const SizedBox(height: 13),
-            ],
-            if (_channel == VerificationChannel.phone || _isProvider) ...[
-              _textField(
-                controller: _phone,
-                label: _channel == VerificationChannel.phone
-                    ? 'Numéro de téléphone'
-                    : 'Téléphone',
-                icon: _channel == VerificationChannel.phone
-                    ? Icons.chat_outlined
-                    : Icons.phone_outlined,
-                keyboardType: TextInputType.phone,
-                validator: _validatePhone,
-              ),
-              const SizedBox(height: 13),
-            ],
-            TextFormField(
-              controller: _password,
-              obscureText: _obscure,
-              decoration: InputDecoration(
-                labelText: context.tr('Mot de passe'),
-                prefixIcon: const Icon(Icons.lock_outline_rounded),
-                suffixIcon: IconButton(
-                  tooltip: context.tr(_obscure ? 'Afficher' : 'Masquer'),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                  icon: Icon(
-                    _obscure
-                        ? Icons.visibility_off_rounded
-                        : Icons.visibility_rounded,
-                  ),
-                ),
-              ),
-              validator: _validatePassword,
-              onFieldSubmitted: (_) => _submit(),
-            ),
-          ] else ...[
-            // Social sign-up: e-mail and name come from Google / Apple, the
-            // only missing profile field is the phone (required for pros).
+          ],
+          if (_channel == VerificationChannel.phone || _isProvider) ...[
             _textField(
               controller: _phone,
-              label: _isProvider
-                  ? 'Téléphone'
-                  : 'Numéro de téléphone (facultatif)',
-              icon: _isProvider ? Icons.phone_outlined : Icons.chat_outlined,
+              label: _channel == VerificationChannel.phone
+                  ? 'Numéro de téléphone'
+                  : 'Téléphone',
+              icon: _channel == VerificationChannel.phone
+                  ? Icons.chat_outlined
+                  : Icons.phone_outlined,
               keyboardType: TextInputType.phone,
-              validator: _isProvider ? _validatePhone : _validateOptionalPhone,
+              validator: _validatePhone,
             ),
-            const SizedBox(height: 6),
-            Text(
-              _isProvider
-                  ? 'Requis pour votre établissement.'
-                  : 'Utilisé par les professionnels pour vous joindre.',
-              style: TextStyle(color: palette.muted, fontSize: 11),
-            ),
+            const SizedBox(height: 13),
           ],
+          TextFormField(
+            controller: _password,
+            obscureText: _obscure,
+            decoration: InputDecoration(
+              labelText: context.tr('Mot de passe'),
+              prefixIcon: const Icon(Icons.lock_outline_rounded),
+              suffixIcon: IconButton(
+                tooltip: context.tr(_obscure ? 'Afficher' : 'Masquer'),
+                onPressed: () => setState(() => _obscure = !_obscure),
+                icon: Icon(
+                  _obscure
+                      ? Icons.visibility_off_rounded
+                      : Icons.visibility_rounded,
+                ),
+              ),
+            ),
+            validator: _validatePassword,
+            onFieldSubmitted: (_) => _submit(),
+          ),
           if (_isProvider) ...[
             const SizedBox(height: 22),
             _sectionTitle('Votre établissement'),
@@ -836,11 +740,6 @@ class _RegisterPageState extends State<RegisterPage> {
     return null;
   }
 
-  String? _validateOptionalPhone(String? value) {
-    if ((value ?? '').trim().isEmpty) return null;
-    return _validatePhone(value);
-  }
-
   String? _validatePassword(String? value) {
     if (value == null || value.length < 8) {
       return context.tr('Au moins 8 caractères');
@@ -926,105 +825,6 @@ class _ChannelCard extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// Shows the identity verified by Google / Apple during social sign-up.
-class _VerifiedSocialIdentity extends StatelessWidget {
-  const _VerifiedSocialIdentity({required this.pending});
-
-  final SocialRegistrationRequired pending;
-
-  bool get _isApple => pending.provider == 'apple';
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = AppPalette.of(context);
-    final name = pending.fullName.trim();
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: palette.surfaceAlt.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: palette.border),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: _isApple ? const Color(0xFF000000) : Colors.white,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(
-                color: _isApple ? const Color(0xFF000000) : palette.border,
-              ),
-            ),
-            child: _isApple
-                ? const Icon(Icons.apple, color: Colors.white, size: 22)
-                : Image.asset(
-                    'assets/images/google_g_logo.png',
-                    width: 20,
-                    height: 20,
-                    filterQuality: FilterQuality.medium,
-                  ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.verified_rounded,
-                      size: 14,
-                      color: palette.success,
-                    ),
-                    const SizedBox(width: 4),
-                    Flexible(
-                      child: Text(
-                        _isApple
-                            ? 'Compte vérifié avec Apple'
-                            : 'Compte vérifié avec Google',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: palette.ink,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                if (name.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: palette.inkSoft,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ],
-                Text(
-                  pending.email,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(color: palette.muted, fontSize: 11),
-                ),
-              ],
-            ),
-          ),
-        ],
       ),
     );
   }

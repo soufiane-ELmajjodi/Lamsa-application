@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:flutter_application_1/models/user.dart';
+import 'package:flutter_application_1/pages/auth/login_page.dart';
 import 'package:flutter_application_1/pages/auth/register_page.dart';
 import 'package:flutter_application_1/state/app_state.dart';
 
@@ -311,5 +312,34 @@ void main() {
       find.widgetWithText(TextFormField, 'Adresse e-mail'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('quick Google / Apple sign-up buttons are removed', (
+    tester,
+  ) async {
+    for (final page in const <Widget>[
+      LoginPage(),
+      RegisterPage(),
+      RegisterPage(initialRole: UserRole.client),
+      RegisterPage(initialRole: UserRole.provider),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          locale: const Locale('fr'),
+          supportedLocales: const [Locale('fr')],
+          localizationsDelegates: GlobalMaterialLocalizations.delegates,
+          home: page,
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Inscription rapide'), findsNothing);
+      expect(find.text('Connexion rapide'), findsNothing);
+      expect(find.text('Continuer avec Google'), findsNothing);
+      expect(find.text('Continuer avec Apple'), findsNothing);
+      expect(find.byIcon(Icons.apple), findsNothing);
+      expect(find.byKey(const ValueKey('social-google')), findsNothing);
+      expect(find.byKey(const ValueKey('social-apple')), findsNothing);
+    }
   });
 }

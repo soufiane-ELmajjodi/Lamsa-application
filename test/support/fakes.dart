@@ -5,7 +5,6 @@ import 'package:flutter_application_1/models/professional_registration.dart';
 import 'package:flutter_application_1/models/user.dart';
 import 'package:flutter_application_1/services/auth_service.dart';
 import 'package:flutter_application_1/services/salon_repository.dart';
-import 'package:flutter_application_1/services/social_auth_service.dart';
 
 /// Test-only auth implementation. Never imported by the application.
 ///
@@ -65,115 +64,6 @@ class LocalAuthService implements AuthService {
 
   @override
   Future<User?> restoreSession() async => _currentUser;
-
-  final Map<String, ({String provider, String email, String fullName})>
-  _pendingSocial = {};
-  int _pendingCounter = 0;
-
-  @override
-  Future<SocialAuthResult> signInWithGoogle({required String idToken}) =>
-      _socialStart(
-        provider: 'google',
-        email: 'social.google@lamsa.test',
-        fullName: 'Compte Google',
-      );
-
-  @override
-  Future<SocialAuthResult> signInWithApple({
-    required String identityToken,
-    String? nonce,
-    String? fullName,
-  }) => _socialStart(
-    provider: 'apple',
-    email: 'social.apple@lamsa.test',
-    fullName: fullName == null || fullName.trim().isEmpty
-        ? 'Compte Apple'
-        : fullName.trim(),
-  );
-
-  Future<SocialAuthResult> _socialStart({
-    required String provider,
-    required String email,
-    required String fullName,
-  }) async {
-    await _delay();
-    final existing = _accounts[email];
-    if (existing != null) {
-      if (!existing.verified) {
-        throw const AuthException(
-          'Un compte non vérifié existe déjà avec cet e-mail. '
-          'Connectez-vous ou terminez sa vérification.',
-        );
-      }
-      _currentUser = _user(existing);
-      return SocialSignedIn(_currentUser!);
-    }
-    final token = 'social-$provider-${++_pendingCounter}';
-    _pendingSocial[token] = (
-      provider: provider,
-      email: email,
-      fullName: fullName,
-    );
-    return SocialRegistrationRequired(
-      registrationToken: token,
-      provider: provider,
-      email: email,
-      fullName: fullName,
-    );
-  }
-
-  @override
-  Future<User> completeSocialRegistration({
-    required String registrationToken,
-    required UserRole role,
-    String? phone,
-    ProfessionalRegistration? professionalRegistration,
-  }) async {
-    await _delay();
-    final pending = _pendingSocial[registrationToken];
-    if (pending == null) {
-      throw const AuthException(
-        'Session d’inscription expirée. Recommencez avec Google ou Apple.',
-      );
-    }
-    final existing = _accounts[pending.email];
-    if (existing != null) {
-      if (!existing.verified) {
-        throw const AuthException(
-          'Un compte non vérifié existe déjà avec cet e-mail. '
-          'Connectez-vous ou terminez sa vérification.',
-        );
-      }
-      _currentUser = _user(existing);
-      return _currentUser!;
-    }
-    final normalizedPhone = phone?.trim();
-    if (normalizedPhone != null && normalizedPhone.isNotEmpty) {
-      for (final account in _accounts.values) {
-        if (account.phone == normalizedPhone) {
-          throw const AuthException(
-            'Un compte existe déjà avec ce numéro de téléphone.',
-          );
-        }
-      }
-    }
-    final account = _Account(
-      id: 'u${_accounts.length + 1}',
-      name: pending.fullName,
-      email: pending.email,
-      password: '',
-      phone: (normalizedPhone == null || normalizedPhone.isEmpty)
-          ? null
-          : normalizedPhone,
-      role: role,
-      verified: true,
-      channel: VerificationChannel.email,
-    );
-    _save(account);
-    _pendingSocial.remove(registrationToken);
-    _currentUser = _user(account);
-    return _currentUser!;
-  }
 
   @override
   Future<User> signIn({required String email, required String password}) async {
@@ -487,27 +377,6 @@ class _Account {
   final VerificationChannel channel;
   final String? verificationCode;
   final String? resetCode;
-}
-
-/// Test double for the native Google / Apple sheets.
-class FakeSocialAuthService implements SocialAuthService {
-  FakeSocialAuthService({this.error});
-
-  SocialAuthException? error;
-  final List<SocialProvider> calls = [];
-
-  @override
-  Future<SocialCredential> authenticate(SocialProvider provider) async {
-    calls.add(provider);
-    final failure = error;
-    if (failure != null) throw failure;
-    return SocialCredential(
-      provider: provider,
-      idToken: 'test-${provider.name}-id-token',
-      nonce: provider == SocialProvider.apple ? 'test-raw-nonce' : null,
-      fullName: 'Salma ${provider.label}',
-    );
-  }
 }
 
 /// Small test catalogue. This file lives under `test/` and is never part of

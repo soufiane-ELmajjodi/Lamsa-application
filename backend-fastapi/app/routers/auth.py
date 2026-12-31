@@ -16,14 +16,10 @@ from ..schemas.auth import (
     ResendOtpIn,
     ResendVerificationIn,
     ResetPasswordIn,
-    SocialAppleIn,
-    SocialCompleteIn,
-    SocialGoogleIn,
     VerifyEmailIn,
     VerifyOtpIn,
 )
 from ..services import auth as auth_service
-from ..services import oauth as oauth_service
 from ..utils import data_response
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -76,65 +72,6 @@ async def login(
         user_agent=user_agent,
     )
     return data_response(result)
-
-
-@router.post("/social/google")
-async def social_google(
-    payload: SocialGoogleIn,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    ip, user_agent = _meta(request)
-    identity = await oauth_service.verify_google_token(payload.idToken)
-    return data_response(
-        await auth_service.social_start(
-            db, identity, ip=ip, user_agent=user_agent
-        )
-    )
-
-
-@router.post("/social/apple")
-async def social_apple(
-    payload: SocialAppleIn,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    ip, user_agent = _meta(request)
-    identity = await oauth_service.verify_apple_token(
-        payload.identityToken,
-        nonce=payload.nonce,
-        full_name=payload.fullName,
-    )
-    return data_response(
-        await auth_service.social_start(
-            db, identity, ip=ip, user_agent=user_agent
-        )
-    )
-
-
-@router.post("/social/complete")
-async def social_complete(
-    payload: SocialCompleteIn,
-    request: Request,
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    ip, user_agent = _meta(request)
-    identity = oauth_service.read_registration_token(payload.registrationToken)
-    return data_response(
-        await auth_service.social_complete(
-            db,
-            identity,
-            role=payload.role,
-            phone=payload.phone,
-            business_profile=(
-                payload.businessProfile.model_dump()
-                if payload.businessProfile is not None
-                else None
-            ),
-            ip=ip,
-            user_agent=user_agent,
-        )
-    )
 
 
 @router.post("/refresh")
