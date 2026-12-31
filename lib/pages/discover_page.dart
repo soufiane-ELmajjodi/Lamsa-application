@@ -1175,6 +1175,11 @@ class _SearchRow extends StatelessWidget {
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: context.tr('Rechercher un salon, une prestation...'),
+              hintStyle: TextStyle(
+                color: palette.muted,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w500,
+              ),
               prefixIcon: Icon(
                 Icons.search_rounded,
                 color: palette.goldDeep,
