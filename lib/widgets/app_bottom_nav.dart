@@ -28,7 +28,7 @@ const appDestinations = <NavDestination>[
   NavDestination(
     icon: Icons.explore_outlined,
     activeIcon: Icons.explore_rounded,
-    label: 'Explorer',
+    label: 'Découvrir',
   ),
   NavDestination(
     icon: Icons.map_outlined,

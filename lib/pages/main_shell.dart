@@ -21,11 +21,11 @@ import '../widgets/app_bottom_nav.dart';
 import 'bookings_page.dart';
 import 'coiffeur_page.dart';
 import 'conversations_page.dart';
+import 'discover_page.dart';
 import 'favorites_page.dart';
 import 'feed_home_page.dart';
 import 'map_page.dart';
 import 'profile_page.dart';
-import 'salons_page.dart';
 
 class MainShell extends StatefulWidget {
   const MainShell({super.key, this.feedService});
@@ -143,12 +143,13 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
         onOpenMessages: () => _select(5),
         service: widget.feedService,
       ),
-      const SalonsPage(),
-      MapPage(active: _index == 2, onExplore: () => _select(1)),
-      FavoritesPage(
-        onExplore: () => _select(1),
-        active: _index == 3,
+      DiscoverPage(
+        active: _index == 1,
+        onOpenBookings: () => _select(4),
+        onOpenProfile: () => _select(6),
       ),
+      MapPage(active: _index == 2, onExplore: () => _select(1)),
+      FavoritesPage(onExplore: () => _select(1), active: _index == 3),
       BookingsPage(onExplore: () => _select(1)),
       _MessagesTab(active: _index == 5),
       const ProfilePage(),

@@ -45,7 +45,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
 
     expect(find.text('Accueil'), findsOneWidget);
-    expect(find.text('Explorer'), findsOneWidget);
+    expect(find.text('Découvrir'), findsOneWidget);
     expect(find.text('Carte'), findsOneWidget);
     expect(find.text('Favoris'), findsNothing);
     expect(find.text('Réservations'), findsOneWidget);

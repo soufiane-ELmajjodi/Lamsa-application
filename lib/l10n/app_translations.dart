@@ -46,9 +46,18 @@ const Map<String, ({String en, String ar})> kStrings = {
   'Voir tout': (en: 'See all', ar: 'شوف الكل'),
   'Se connecter': (en: 'Sign in', ar: 'تسجيل الدخول'),
   'Voir': (en: 'View', ar: 'شوف'),
-  'Aucun salon géolocalisé dans cette ville pour le moment.': (en: 'No geolocated salon in this city yet.', ar: 'ما كاين حتى صالون محدد فالخريطة فهاد المدينة دابا.'),
-  'Aucune adresse sur la carte': (en: 'No addresses on the map', ar: 'ما كاين حتى عنوان فالخريطة'),
-  'Touchez un point pour voir le salon': (en: 'Tap a pin to see the salon', ar: 'دق على نقطة باش تشوف الصالون'),
+  'Aucun salon géolocalisé dans cette ville pour le moment.': (
+    en: 'No geolocated salon in this city yet.',
+    ar: 'ما كاين حتى صالون محدد فالخريطة فهاد المدينة دابا.',
+  ),
+  'Aucune adresse sur la carte': (
+    en: 'No addresses on the map',
+    ar: 'ما كاين حتى عنوان فالخريطة',
+  ),
+  'Touchez un point pour voir le salon': (
+    en: 'Tap a pin to see the salon',
+    ar: 'دق على نقطة باش تشوف الصالون',
+  ),
   'Recentrer': (en: 'Recenter', ar: 'توسيط'),
   'Tout le Maroc': (en: 'All Morocco', ar: 'كامل المغرب'),
   'Carte': (en: 'Map', ar: 'الخريطة'),
@@ -107,10 +116,16 @@ const Map<String, ({String en, String ar})> kStrings = {
     ar: 'عناوين مختارة وخبراء متحمسين.',
   ),
   'Explorer les salons': (en: 'Explore salons', ar: 'استكشف الصالونات'),
-  'Toutes les adresses sont dans la sélection Top Rated.': (en: 'Every address is in the Top Rated selection.', ar: 'جميع العناوين كاينين فاختيار الأعلى تقييماً.'),
+  'Toutes les adresses sont dans la sélection Top Rated.': (
+    en: 'Every address is in the Top Rated selection.',
+    ar: 'جميع العناوين كاينين فاختيار الأعلى تقييماً.',
+  ),
   'Les autres salons': (en: 'Other salons', ar: 'صالونات أخرى'),
   'Tous les salons': (en: 'All salons', ar: 'جميع الصالونات'),
-  'Les adresses les mieux notées par la communauté.': (en: 'The community’s highest-rated addresses.', ar: 'العناوين اللي عندها أعلى تقييم عند المجتمع.'),
+  'Les adresses les mieux notées par la communauté.': (
+    en: 'The community’s highest-rated addresses.',
+    ar: 'العناوين اللي عندها أعلى تقييم عند المجتمع.',
+  ),
   'Top Rated': (en: 'Top Rated', ar: 'الأعلى تقييماً'),
   'Tous': (en: 'All', ar: 'الكل'),
   'Hommes': (en: 'Men', ar: 'الرجال'),
@@ -324,9 +339,15 @@ const Map<String, ({String en, String ar})> kStrings = {
   'Date & créneau': (en: 'Date & slot', ar: 'التاريخ والموعد'),
   'Date': (en: 'Date', ar: 'التاريخ'),
   'Essayez une autre date.': (en: 'Try another date.', ar: 'جرب تاريخ آخر.'),
-  'Aucun créneau disponible': (en: 'No slots available', ar: 'ما كاينش مواعيد متوفرة'),
+  'Aucun créneau disponible': (
+    en: 'No slots available',
+    ar: 'ما كاينش مواعيد متوفرة',
+  ),
   'Recherche des créneaux…': (en: 'Finding slots…', ar: 'كنقلب على المواعيد…'),
-  'Choisissez une date pour voir les horaires.': (en: 'Choose a date to see the times.', ar: 'ختار تاريخ باش تشوف المواعيد.'),
+  'Choisissez une date pour voir les horaires.': (
+    en: 'Choose a date to see the times.',
+    ar: 'ختار تاريخ باش تشوف المواعيد.',
+  ),
   'Votre créneau': (en: 'Your slot', ar: 'الموعد ديالك'),
   'Soir': (en: 'Evening', ar: 'المسا'),
   'Après-midi': (en: 'Afternoon', ar: 'العشية'),
@@ -496,10 +517,7 @@ const Map<String, ({String en, String ar})> kStrings = {
     en: 'Choose a plan and see all features',
     ar: 'اختار صيغة وشوف جميع المميزات',
   ),
-  'Administration Lamsa': (
-    en: 'Lamsa administration',
-    ar: 'إدارة لامسة',
-  ),
+  'Administration Lamsa': (en: 'Lamsa administration', ar: 'إدارة لامسة'),
   'Comptes, plans, méthodes et paiements': (
     en: 'Accounts, plans, methods and payments',
     ar: 'الحسابات، الصيغ، طرق الدفع والأداءات',
@@ -683,12 +701,21 @@ const Map<String, ({String en, String ar})> kStrings = {
     ar: 'ما قدرناش نحلو المحادثة.',
   ),
   'Aucune conversation': (en: 'No conversation', ar: 'ما كايناش محادثات'),
-  'Essayez un autre mot-clé.': (en: 'Try another keyword.', ar: 'جرب كلمة أخرى.'),
+  'Essayez un autre mot-clé.': (
+    en: 'Try another keyword.',
+    ar: 'جرب كلمة أخرى.',
+  ),
   'Reconnexion…': (en: 'Reconnecting…', ar: 'كنعاود الاتصال…'),
   'Temps réel': (en: 'Live', ar: 'مباشر'),
-  'Reconnectez-vous pour retrouver vos messages.': (en: 'Sign in again to find your messages.', ar: 'دخل من جديد باش تلقى الرسائل ديالك.'),
+  'Reconnectez-vous pour retrouver vos messages.': (
+    en: 'Sign in again to find your messages.',
+    ar: 'دخل من جديد باش تلقى الرسائل ديالك.',
+  ),
   'Session expirée': (en: 'Session expired', ar: 'الجلسة سالات'),
-  'Rechercher une conversation…': (en: 'Search a conversation…', ar: 'قلّب على محادثة…'),
+  'Rechercher une conversation…': (
+    en: 'Search a conversation…',
+    ar: 'قلّب على محادثة…',
+  ),
   'Vos échanges': (en: 'Your conversations', ar: 'المحادثات ديالك'),
   'Les échanges avec les salons et vos clients apparaîtront ici.': (
     en: 'Your exchanges with salons and clients will appear here.',
@@ -1111,6 +1138,72 @@ const Map<String, ({String en, String ar})> kStrings = {
   'Impossible de renvoyer le code pour le moment.': (
     en: 'Unable to resend the code right now.',
     ar: 'ما قدرناش نعاودو نصيفطو الكود دابا.',
+  ),
+  // Découvrir
+  'Salon': (en: 'Salon', ar: 'صالون'),
+  'Coiffure homme': (en: 'Men’s hair', ar: 'تصفيف الشعر الرجالي'),
+  'Barbier': (en: 'Barber', ar: 'حلاق'),
+  'Beauté & Esthétique': (en: 'Beauty & Aesthetics', ar: 'تجميل وعناية'),
+  'Rechercher un salon, une prestation...': (
+    en: 'Search for a salon, a service...',
+    ar: 'قلّب على صالون ولا خدمة...',
+  ),
+  'Les meilleurs salons près de vous': (
+    en: 'Top salons near you',
+    ar: 'أحسن الصالونات قريب منك',
+  ),
+  'Salons disponibles maintenant': (
+    en: 'Salons available now',
+    ar: 'صالونات متوفرة دابا',
+  ),
+  'Disponible maintenant': (en: 'Available now', ar: 'متوفر دابا'),
+  'Près de vous': (en: 'Near you', ar: 'قريب منك'),
+  'Meilleures notes': (en: 'Top rated', ar: 'أعلى تقييم'),
+  'Note minimale': (en: 'Minimum rating', ar: 'أقل تقييم'),
+  'Prix maximum': (en: 'Maximum price', ar: 'أقصى ثمن'),
+  'Appliquer': (en: 'Apply', ar: 'طبّق'),
+  'Effacer': (en: 'Clear', ar: 'مسح'),
+  'BONS PLANS LAMSA': (en: 'LAMSA DEALS', ar: 'عروض لمسة'),
+  'Prenez soin de vous, à prix doux.': (
+    en: 'Treat yourself, for less.',
+    ar: 'دلل راسك بثمن معقول.',
+  ),
+  'Découvrez les salons et offres sélectionnés près de chez vous.': (
+    en: 'Explore selected salons and offers near you.',
+    ar: 'اكتشف صالونات وعروض مختارة قريب منك.',
+  ),
+  'Découvrir les offres': (en: 'Discover offers', ar: 'اكتشف العروض'),
+  'Ouvert': (en: 'Open', ar: 'مفتوح'),
+  'Disponible': (en: 'Available', ar: 'متوفر'),
+  'Voir les horaires': (en: 'See opening hours', ar: 'شوف أوقات العمل'),
+  'Aucun salon ne correspond à votre recherche.': (
+    en: 'No salon matches your search.',
+    ar: 'ما كاين حتى صالون كيوافق البحث ديالك.',
+  ),
+  'Aucun salon disponible pour le moment.': (
+    en: 'No salon available right now.',
+    ar: 'ما كاين حتى صالون متوفر دابا.',
+  ),
+  'Activez la localisation pour trier par distance.': (
+    en: 'Enable location to sort by distance.',
+    ar: 'فعّل الموقع باش ترتب حسب المسافة.',
+  ),
+  'Localisation indisponible pour le moment.': (
+    en: 'Location unavailable right now.',
+    ar: 'تحديد الموقع ما متوفرش دابا.',
+  ),
+  'Position mise à jour.': (en: 'Location updated.', ar: 'تم تحديث الموقع.'),
+  'Utiliser votre position actuelle': (
+    en: 'Use your current location',
+    ar: 'استعمل موقعك الحالي',
+  ),
+  'Parmi les villes du Maroc': (
+    en: 'Among Moroccan cities',
+    ar: 'من مدن المغرب',
+  ),
+  'Action impossible pour le moment.': (
+    en: 'Action unavailable right now.',
+    ar: 'العملية ما ممكناش دابا.',
   ),
   'Afficher': (en: 'Show', ar: 'وري'),
   'Masquer': (en: 'Hide', ar: 'خبي'),

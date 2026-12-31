@@ -16,30 +16,32 @@ void main() {
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         theme: AppTheme.lightFor(AppGenderTheme.neutral),
         home: Scaffold(
-          bottomNavigationBar: AppBottomNav(
-            currentIndex: 0,
-            onTap: (_) {},
-          ),
+          bottomNavigationBar: AppBottomNav(currentIndex: 0, onTap: (_) {}),
         ),
       ),
     );
 
-    final scaleFinder = find.byKey(const ValueKey('nav-scale-Explorer'));
+    final scaleFinder = find.byKey(const ValueKey('nav-scale-Découvrir'));
     expect(tester.widget<AnimatedScale>(scaleFinder).scale, 1.0);
 
     final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await gesture.addPointer(location: Offset.zero);
     addTearDown(gesture.removePointer);
 
-    await gesture.moveTo(tester.getCenter(find.text('Explorer')));
+    await gesture.moveTo(tester.getCenter(find.text('Découvrir')));
     await tester.pumpAndSettle();
 
     expect(tester.widget<AnimatedScale>(scaleFinder).scale, 1.08);
-    expect(tester.widget<AnimatedSlide>(
-      find.ancestor(
-        of: scaleFinder,
-        matching: find.byType(AnimatedSlide),
-      ).first,
-    ).offset.dy, isNot(0));
+    expect(
+      tester
+          .widget<AnimatedSlide>(
+            find
+                .ancestor(of: scaleFinder, matching: find.byType(AnimatedSlide))
+                .first,
+          )
+          .offset
+          .dy,
+      isNot(0),
+    );
   });
 }
