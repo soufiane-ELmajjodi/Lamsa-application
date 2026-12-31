@@ -10,6 +10,7 @@ from .db import get_db
 from .deps import get_current_user
 from .errors import forbidden
 from .models import Professional, Role, Salon, User
+from .services import subscriptions as subscriptions_service
 
 
 async def active_professional(
